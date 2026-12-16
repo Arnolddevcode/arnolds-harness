@@ -1,8 +1,20 @@
-# Qwen Lokal
+# Arnolds Harness
 
-Ein KI-Agent, der komplett auf deinem eigenen Windows-PC läuft: Dateien, Befehle, Web, Bilder. Ohne Konto, ohne Cloud.
+Ein KI-Agent, der komplett auf deinem eigenen Windows-PC läuft: Dateien, Befehle, Web, Bilder. Ohne Konto, ohne KI-Anbieter.
 
-**[Setup herunterladen](https://github.com/LoewolfERSTELLER/qwen-lokal/releases/latest/download/Qwen-Lokal-Setup.exe)**
+Hieß bis Version 1.1.0 „Qwen Lokal“. Wer das schon hat, bekommt das Update von allein.
+
+**[Setup herunterladen](https://github.com/LoewolfERSTELLER/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe)**
+
+## Was er kann
+- Dateien lesen und ändern, Befehle ausführen, im Web suchen, Edge bedienen, Bilder ansehen. Vier Stufen legen fest, wann er dich fragt
+- **Skills:** fertige Anleitungen von skills.sh und GitHub, er sucht und installiert sie auf Wunsch selbst
+- **Plugins:** Dienste und Programme über MCP
+- **Anhängen:** Bilder, PDF, Word, Excel, PowerPoint, Text und E-Mails aus deinem Postfach (nur lesend)
+- **Anweisungen:** `Acode.md` für alles oder je Projekt, `AGENTS.md` wird mitgelesen
+- **Websuche:** Exa ohne Anmeldung, oder Brave, Tavily, Google und SearXNG mit eigenem Zugang
+
+Das Modell rechnet auf deinem PC. Ins Internet gehen nur Websuchen, Seitenaufrufe und das, was er an Plugins schickt, die du verbindest.
 
 ## Was du brauchst
 - Windows 11
