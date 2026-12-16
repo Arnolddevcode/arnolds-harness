@@ -1,0 +1,130 @@
+<p align="center"><img src="images/banner.png" alt="Arnolds Harness. Ein KI-Agent, der ganz auf deinem eigenen Windows-PC läuft."></p>
+
+<p align="center">
+<a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=Version&color=f2b84b&labelColor=14232a" alt="Version"></a>
+<img src="https://img.shields.io/badge/Windows-11-f2b84b?labelColor=14232a" alt="Windows 11">
+<a href="LICENSE"><img src="https://img.shields.io/badge/Lizenz-MIT-f2b84b?labelColor=14232a" alt="Lizenz MIT"></a>
+</p>
+
+<p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Setup herunterladen</a></b> &nbsp;|&nbsp; <a href="README.md">English</a></p>
+
+Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, bedient deinen Browser und sieht sich Bilder an. Das Sprachmodell rechnet dabei auf deiner eigenen Grafikkarte. Du brauchst kein Konto und keinen KI-Anbieter. Die App spricht Deutsch und Englisch und fragt beim ersten Start danach.
+
+![Das Modell hat einem kleinen Spiel eine Pause-Taste gegeben und fragt vor einem Befehl](images/approval.png)
+
+## Was er kann
+
+| Bereich | Das geht |
+|---|---|
+| **Dateien und Befehle** | Projekte lesen, ändern und testen. Von geänderten Dateien legt er vorher eine Sicherung an |
+| **Browser** | Seiten in Microsoft Edge öffnen, lesen, anklicken und ausfüllen, über die mitgelieferte [Erweiterung](#die-browser-erweiterung) |
+| **Anhänge** | Bilder, PDF, Word, Excel, PowerPoint, Text und E-Mails aus deinem Postfach (nur lesend) |
+| **Skills** | Fertige Anleitungen von skills.sh und GitHub. Er sucht und installiert sie auf Wunsch selbst |
+| **Plugins** | Dienste und Programme über den offenen Standard MCP |
+| **Anweisungen** | Eigene Regeln in `Acode.md`, für alles oder je Projekt. `AGENTS.md` liest er mit |
+| **Websuche** | Exa ohne Anmeldung, oder Brave, Tavily, Google und SearXNG mit eigenem Zugang |
+| **Denkstufen** | Low bis Max, dazu Ultracode für große Aufgaben |
+
+![Die Einstellungen mit zwei verbundenen Plugins](images/plugins.png)
+
+## Wie viel er allein darf
+
+| Stufe | Ohne Nachfrage | Fragt dich |
+|---|---|---|
+| **Alles fragen** | lesen und suchen | vor jeder Änderung, jedem Befehl und jeder Webseite |
+| **Mittel** | Dateien im Projekt ändern | bei Befehlen, neuen Webseiten und beim Löschen |
+| **LAuto** | was das Modell selbst als harmlos einstuft | beim Rest, und immer beim Löschen mehrerer Dinge |
+| **Onlydel** | fast alles | wenn ein Befehl mehrere Dinge löscht |
+
+> [!WARNING]
+> **In Onlydel kann der Agent fast alles auf deinem PC tun, ohne zu fragen:** Dateien überschreiben, einzeln löschen, Programme ausführen und Daten ins Internet schicken. Als letzte Sicherung hält ihn das Löschen mehrerer Dinge an. Diese Prüfung erkennt nicht jeden Weg. Sichere wichtige Dateien, bevor du die Stufe einschaltest.
+
+Nachfragen kommen in jeder Stufe auch beim Kaufen, Senden und Löschen auf Webseiten, bei Dateien mit Zugangsdaten und vor dem Installieren von Skills und Plugins.
+
+## Was du brauchst
+
+| | Mindestens | Getestet mit |
+|---|---|---|
+| **System** | Windows 11 | Windows 11 |
+| **Grafikkarte** | NVIDIA RTX oder AMD Radeon RX 6000, 7000, 9000 mit 8 GB | RTX 5060 Laptop, 8 GB |
+| **RAM** | 24 GB | 24 GB |
+| **Platz** | 52 bis 64 GB frei, je nach Modell | |
+| **Download** | 36 bis 44 GB, einmalig | |
+
+Die App erkennt deine Hardware und schlägt die passende Fassung von Qwen4-35B-A3B vor:
+
+| Zum Beispiel | Fassung | Größe |
+|---|---|---|
+| RTX 5060 mit 24 GB RAM | IQ2_S | 13,4 GB |
+| RTX 4070, RTX 5080, RX 9070 (XT) mit 32 GB RAM | Q3_K_XXS | 14,5 GB |
+| RTX 4090 mit 64 GB RAM, RX 7900 XTX mit 32 GB RAM | Q4_K_S | 20,9 GB |
+
+**Tempo auf der RTX 5060 Laptop (8 GB, 24 GB RAM, viel RAM frei):** Code 106 bis 110 Tokens pro Sekunde, deutscher Text 64 bis 77. Ist der RAM mit anderen Programmen voll, wird es deutlich langsamer.
+
+**AMD:** Download und Installation der Engine sind geprüft, der Betrieb auf einer Radeon noch nicht. Rückmeldungen sind willkommen.
+
+## Installieren
+
+1. [Setup herunterladen](https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe) und öffnen. Windows warnt, weil das Programm nicht mit einem gekauften Zertifikat signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
+2. Wähle deine Sprache. Danach schlägt die App ein Modell vor, ein Klick lädt alles.
+3. Während des Downloads führt sie dich durch das Verbinden des Browsers.
+
+Updates kommen von allein. Sie sind unterschrieben und werden vor dem Einspielen geprüft.
+
+## Die Browser-Erweiterung
+
+Mit ihr bedient das Modell Microsoft Edge. Sie steckt im Setup. Einschalten musst du sie einmal selbst, weil Edge das keinem Programm erlaubt:
+
+1. In der App links unten auf **Browser** klicken, dann auf **Edge öffnen**. Die Adresse `edge://extensions` ist schon kopiert: einfügen, Enter.
+2. Den **Entwicklermodus** einschalten und eingeschaltet lassen.
+3. Auf **Entpackte laden** klicken und den Ordner wählen, dessen Pfad die App dir kopiert.
+
+| Frage | Antwort |
+|---|---|
+| Welche Tabs sieht das Modell? | Nur die, die es selbst geöffnet hat, und die, die du mit dem Symbol der Erweiterung freigibst |
+| Wohin gehen die Daten? | An die App auf demselben PC (`127.0.0.1`) |
+| Tippt es Passwörter? | Nein. Passwortfelder füllst nur du aus |
+
+## Was deinen PC verlässt
+
+Das Modell rechnet lokal. Ins Internet gehen nur Websuchen (ab Werk an Exa), aufgerufene Webseiten, Daten an Plugins, die du verbindest, Befehle mit Internetzugriff und die Suche nach Updates. Passwörter und Schlüssel speichert die App verschlüsselt über Windows.
+
+## Aus dem Quellcode starten
+
+Du brauchst [Node.js](https://nodejs.org) ab Version 22.
+
+```powershell
+git clone https://github.com/Arnolddevcode/arnolds-harness
+cd arnolds-harness\app
+npm install
+npm start
+```
+
+`npm test` prüft Modellauswahl, Updates, Freigaben, Skills, Plugins und Übersetzungen. `npm run setup` baut das Setup.
+
+| Ordner | Inhalt |
+|---|---|
+| `app\main.mjs`, `app\kern` | Agent, Werkzeuge, Freigaben, Plugins, Updates |
+| `app\ui` | Oberfläche, ohne Framework |
+| `browser-erweiterung` | Erweiterung für Edge |
+| `claude_lokal_hook.py` | Regeln fürs Löschen in LAuto und Onlydel |
+| `werkzeuge` | Bildschirmfotos und Bildvergleich |
+| `update` | Setup bauen, unterschreiben, veröffentlichen |
+
+Im Code heißt die App an manchen Stellen noch „Qwen Lokal“, ihr Name bis Version 1.1.0. Das bleibt so, damit alte Installationen weiter Updates bekommen.
+
+## Mitmachen
+
+Fehler und Ideen gern als [Issue](https://github.com/Arnolddevcode/arnolds-harness/issues). Bei Fehlern helfen Grafikkarte, RAM und die Version aus „Info und Updates“.
+
+## Lizenz und Bausteine
+
+Arnolds Harness steht unter der [MIT-Lizenz](LICENSE). Gebaut von [Arnolddev](https://github.com/Arnolddevcode) zusammen mit [Claude](https://claude.com/claude-code).
+
+| Baustein | Lizenz | |
+|---|---|---|
+| [Strata](https://github.com/Niko1221/Strata) | MIT | Engine, wird beim Einrichten geladen |
+| [Qwen4-35B-A3B von ISTA-DASLab](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF) | Apache 2.0 | Modell, wird beim Einrichten geladen |
+| [Electron](https://www.electronjs.org) | MIT | App-Gerüst |
+| [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), [ImapFlow](https://imapflow.com), [mailparser](https://nodemailer.com/extras/mailparser), [ws](https://github.com/websockets/ws) | MIT | Plugins, E-Mail, Verbindung zum Browser |
+| [PDF.js](https://mozilla.github.io/pdf.js/) | Apache 2.0 | PDF lesen |

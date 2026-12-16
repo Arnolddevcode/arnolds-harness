@@ -1,0 +1,11 @@
+node_modules/
+app/daten/
+update/geheim/
+update/bau/
+update/fertig/
+update/gh/
+logs/
+whatsapp/
+__pycache__/
+*.pem
+*.log
