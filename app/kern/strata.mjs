@@ -89,10 +89,28 @@ const protokoll = [];
 function zeile(z) { protokoll.push(z); if (protokoll.length > 300) protokoll.shift(); }
 export const letzteZeilen = () => protokoll.slice(-40).join('\n');
 
+// Das AMD-Paket enthaelt Dateien mit bis zu 149 Zeichen langem Namen. Wird der ganze Pfad laenger als 259, oeffnet Windows sie nicht, und
+// AMDs Bibliothek stuerzt dann mit 0xC0000005 ab (ROCm/rocm-libraries#9962). Darum liegt die Engine bei AMD in einem kurzen Ordner.
+// Platz brauchen: 149 + "\\shapes\\q4_lite\\engine\\0.1.83-windows-x86_64-hip-rx9070\\" + etwas Luft fuer laengere Versionsnummern
+const KURZ = 48;
+export function engineOrdner(ordner) { const hier = path.join(ordner, 'engine'); return hier.length <= KURZ ? hier : path.join(path.parse(ordner).root, 'Arnolds-Engine'); }
+// Schon geladene Engine umziehen (gleiches Laufwerk, also sofort). Am alten Platz bleibt ein Verweis, weil Strata sich dort Pfade gemerkt hat
+export async function engineUmziehen(o) {
+  if (o.marke !== 'amd') return;
+  const alt = path.join(o.lokal, 'Strata', 'components'), neu = engineOrdner(o.ordner);
+  const st = fs.lstatSync(alt, { throwIfNoEntry: false });
+  if (st && !st.isSymbolicLink() && !fs.existsSync(neu)) {
+    for (let i = 0; ; i++) try { fs.renameSync(alt, neu); break; } catch (e) { if (i > 9) throw new Error(tx`Die Engine ließ sich nicht nach ${neu} verschieben. Starte den PC neu und versuch es noch einmal.`); await new Promise(r => setTimeout(r, 500)); }
+  }
+  fs.mkdirSync(neu, { recursive: true });
+  if (!fs.lstatSync(alt, { throwIfNoEntry: false })) { fs.mkdirSync(path.dirname(alt), { recursive: true }); fs.symlinkSync(neu, alt, 'junction'); }
+}
+
 function umgebung(o) {
   const e = { ...process.env, LOCALAPPDATA: o.lokal, APPDATA: o.roaming, STRATA_HOME: o.home, PYTHONUTF8: '1', PYTHONNOUSERSITE: '1', STRATA_NO_PROMPT: '1' };
   for (const k of ['PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'ELECTRON_RUN_AS_NODE']) delete e[k];
   // Ab Werk haelt Strata so viel RAM frei, dass bei 24 GB das halbe Modell staendig von der SSD kommt (gemessen 15-35 statt 70-110 tok/s)
+  if (o.marke === 'amd') e.STRATA_COMPONENTS_DIR = engineOrdner(o.ordner);
   if (os.totalmem() < 28 * 2 ** 30) e.STRATA_RESIDENT_HEADROOM_GIB = '1';
   return e;
 }
@@ -165,7 +183,7 @@ export function hipNummer(text, name) {
 }
 const installDatei = o => path.join(o.lokal, 'Strata', 'install', `strata-${FAMILIE}-${o.modell.toLowerCase()}.json`);
 async function hipFragen(o) {
-  const w = path.join(o.lokal, 'Strata', 'components'); if (!fs.existsSync(w)) return null;
+  const w = engineOrdner(o.ordner); if (!fs.existsSync(w)) return null;
   const l = (await fs.promises.readdir(w, { recursive: true }).catch(() => [])).filter(f => /hip[^\\/]*[\\/]strata-device\.exe$/i.test(f)).map(f => path.join(w, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   const env = { ...process.env }; delete env.HIP_VISIBLE_DEVICES; delete env.ROCR_VISIBLE_DEVICES;
   return l[0] ? hipNummer(await ruf(l[0], ['--list-devices'], { cwd: path.dirname(l[0]), env, timeout: 60000 }), einst.strata?.karte) : null;
@@ -213,6 +231,7 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     }
     abbruch.signal.throwIfAborted(); bildAufloesung(o);
     setze({ art: neu ? 'laedt' : 'startet', text: tx('Das Modell wird in den Speicher geladen'), prozent: null });
+    await engineUmziehen(o);
     if (o.marke === 'amd') hipSetzen(o, await hipFragen(o));
     const gpu = o.marke === 'nvidia' ? await cudaNummer(einst.strata?.karte) : null;
     const args = ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', einst.ctx, '--parallel', '1', '--vision', 'cpu', '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',

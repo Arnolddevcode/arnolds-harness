@@ -1,5 +1,5 @@
 // node test/hardware.test.mjs   Bekannte PCs und das Modell, das die App dort vorschlagen muss. Laeuft vor jeder Veroeffentlichung.
-import { geht, modelle, hipNummer, falscheKarte, auslagerungKlein } from '../kern/strata.mjs';
+import { geht, modelle, hipNummer, falscheKarte, auslagerungKlein, engineOrdner } from '../kern/strata.mjs';
 const NV = 0x10de, AMD = 0x1002, PCS = [
   ['RTX 5060 Laptop, 24 GB RAM', { name: 'NVIDIA GeForce RTX 5060 Laptop GPU', vendor: NV, vram: 7.96 }, 23.4, 'GSQ-RCO-IQ2_S'],
   ['RTX 5080, 32 GB RAM', { name: 'NVIDIA GeForce RTX 5080', vendor: NV, vram: 15.92 }, 31.7, 'GSQ-RCO-Q3_K_XXS'],
@@ -28,4 +28,7 @@ pruefe('anderer Fehler', falscheKarte('strata generate: out of memory'), false);
 pruefe('Auslagerung 2 GB', auslagerungKlein('PagingFiles REG_MULTI_SZ C:\\pagefile.sys 2048 4096'), true);
 pruefe('Auslagerung automatisch', auslagerungKlein('PagingFiles REG_MULTI_SZ ?:\\pagefile.sys'), true);
 pruefe('Auslagerung 64 GB', auslagerungKlein('PagingFiles REG_MULTI_SZ C:\\pagefile.sys 65536 65536'), false);
+// Laengster Dateiname im AMD-Paket 149, Windows erlaubt 259 Zeichen
+for (const o of ['C:\\Nutzer\\Max\\Arnolds Harness Modell', 'D:\\Arnolds Harness Modell', 'C:\\Nutzer\\Maximilian-Alexander\\Documents\\Programme\\Arnolds Harness Modell'])
+  pruefe('Pfad kurz genug: ' + engineOrdner(o), (engineOrdner(o) + '\\shapes\\q4_lite\\engine\\0.1.83-windows-x86_64-hip-rx9070\\').length + 149 <= 259, true);
 process.exit(falsch ? 1 : 0);

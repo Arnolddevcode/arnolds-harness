@@ -512,5 +512,6 @@ export default {
  "url, fenster oder bildschirm angeben.": "Provide url, fenster or bildschirm.",
  "keins": "none",
  "Die andere Grafikkarte wird versucht": "Trying the other graphics card",
- "Bei AMD-Karten hilft oft eine größere Auslagerungsdatei: Drück Windows + R, gib SystemPropertiesPerformance ein, dann Erweitert, Ändern. Schalte „Automatisch verwalten“ aus, trag bei „Benutzerdefinierte Größe“ zweimal 65536 ein, klick auf Festlegen und starte Windows neu.": "With AMD cards a larger page file often helps: press Windows + R, enter SystemPropertiesPerformance, then Advanced, Change. Turn off “Automatically manage”, enter 65536 twice under “Custom size”, click Set and restart Windows."
+ "Bei AMD-Karten hilft oft eine größere Auslagerungsdatei: Drück Windows + R, gib SystemPropertiesPerformance ein, dann Erweitert, Ändern. Schalte „Automatisch verwalten“ aus, trag bei „Benutzerdefinierte Größe“ zweimal 65536 ein, klick auf Festlegen und starte Windows neu.": "With AMD cards a larger page file often helps: press Windows + R, enter SystemPropertiesPerformance, then Advanced, Change. Turn off “Automatically manage”, enter 65536 twice under “Custom size”, click Set and restart Windows.",
+ "Die Engine ließ sich nicht nach {0} verschieben. Starte den PC neu und versuch es noch einmal.": "The engine could not be moved to {0}. Restart the PC and try again."
 };
