@@ -174,7 +174,6 @@ export default {
  "<h2>Dieser PC reicht leider nicht</h2><p>{0}</p><p>{1}</p><div class=\"knoepfe\"><button class=\"knopf haupt\" data-zu>Schließen</button></div>": "<h2>Unfortunately this PC is not enough</h2><p>{0}</p><p>{1}</p><div class=\"knoepfe\"><button class=\"knopf haupt\" data-zu>Close</button></div>",
  "Ich habe keine passende Grafikkarte gefunden.": "I found no suitable graphics card.",
  "Gefunden: ": "Found: ",
- "<h2>Qwen einrichten</h2><p>{0} mit {1} und {2} RAM. Dazu passen diese Modelle:</p><div class=\"modelle\">{3}</div>\n    <div class=\"ort\"><span><b></b><small></small></span><button class=\"knopf\" data-ort>Ändern</button></div>\n    <p class=\"klein\">Geladen wird direkt von GitHub (Strata, die Engine) und Hugging Face (das Modell). Danach läuft alles ohne Internet auf deinem PC.</p><p class=\"fehlt\" hidden></p>\n    <div class=\"knoepfe\"><button class=\"knopf\" data-zu>Später</button><button class=\"knopf haupt\"></button></div>": "<h2>Set up Qwen</h2><p>{0} with {1} and {2} RAM. These models fit:</p><div class=\"modelle\">{3}</div>\n    <div class=\"ort\"><span><b></b><small></small></span><button class=\"knopf\" data-ort>Change</button></div>\n    <p class=\"klein\">Downloads come directly from GitHub (Strata, the engine) and Hugging Face (the model). After that everything runs on your PC without internet.</p><p class=\"fehlt\" hidden></p>\n    <div class=\"knoepfe\"><button class=\"knopf\" data-zu>Later</button><button class=\"knopf haupt\"></button></div>",
  "Zu groß für diesen PC": "Too large for this PC",
  "Passt ganz auf die Grafikkarte": "Fits entirely on the graphics card",
  "Läuft auf Karte und RAM verteilt": "Runs split between card and RAM",
@@ -447,5 +446,8 @@ export default {
  "unbekannt": "unknown",
  "keiner": "none",
  "leer": "empty",
- "nichts Neues": "nothing new"
+ "nichts Neues": "nothing new",
+ "<h2>Qwen einrichten</h2><label class=\"gpu\"><span>Grafikkarte</span><select class=\"feld\" data-gpu>{0}</select></label><p>Mit {1} Grafikspeicher und {2} RAM passen diese Modelle:</p><div class=\"modelle\">{3}</div>\n    <div class=\"ort\"><span><b></b><small></small></span><button class=\"knopf\" data-ort>Ändern</button></div>\n    <p class=\"klein\">Geladen wird direkt von GitHub (Strata, die Engine) und Hugging Face (das Modell). Danach läuft alles ohne Internet auf deinem PC.</p><p class=\"fehlt\" hidden></p>\n    <div class=\"knoepfe\"><button class=\"knopf\" data-zu>Später</button><button class=\"knopf haupt\"></button></div>": "<h2>Set up Qwen</h2><label class=\"gpu\"><span>Graphics card</span><select class=\"feld\" data-gpu>{0}</select></label><p>With {1} of graphics memory and {2} of RAM, these models fit:</p><div class=\"modelle\">{3}</div>\n    <div class=\"ort\"><span><b></b><small></small></span><button class=\"knopf\" data-ort>Change</button></div>\n    <p class=\"klein\">Downloads come directly from GitHub (Strata, the engine) and Hugging Face (the model). After that everything runs on your PC without internet.</p><p class=\"fehlt\" hidden></p>\n    <div class=\"knoepfe\"><button class=\"knopf\" data-zu>Later</button><button class=\"knopf haupt\"></button></div>",
+ "geht nicht": "not supported",
+ "erkannt": "detected"
 };

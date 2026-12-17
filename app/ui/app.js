@@ -385,22 +385,25 @@ function serverDialog(danach) {
 }
 const gb = n => Math.round(n).toLocaleString(LOKAL) + ' GB';
 const MODELLTEXT = { 'GSQ-RCO-Q4_K_S': tx('Beste Qualität'), 'GSQ-RCO-Q3_K_XL': tx('Sehr gute Qualität'), 'GSQ-RCO-Q3_K': tx('Gute Qualität'), 'GSQ-RCO-Q3_K_XXS': tx('Schnell'), 'GSQ-RCO-IQ2_S': tx('Klein, für 8-GB-Karten') };
-async function einrichten() {
-  let d = dialog('setup', tx('<h2>Qwen einrichten</h2><p>Ich sehe nach, was in deinem PC steckt …</p><div class="balken"><i></i></div>'));
-  const h = await ruf('hardware'), k = h.hw.karte; let ordner = h.ordner, platz = h.frei;
+async function einrichten(karte, vorher) {
+  let d = karte ? $('#dialog') : dialog('setup', tx('<h2>Qwen einrichten</h2><p>Ich sehe nach, was in deinem PC steckt …</p><div class="balken"><i></i></div>'));
+  const h = await ruf('hardware', karte), k = h.hw.karte; let { ordner, platz } = vorher || { ordner: h.ordner, platz: h.frei };
   if (!d.open) return;
   if (!k?.geht) return dialog('setup', tx`<h2>Dieser PC reicht leider nicht</h2><p>${esc(k?.warum || tx('Ich habe keine passende Grafikkarte gefunden.'))}</p><p>${k ? tx('Gefunden: ') + esc(k.name) + ', ' + gb(k.vram) : ''}</p><div class="knoepfe"><button class="knopf haupt" data-zu>Schließen</button></div>`);
   const wahl = h.modell || h.modelle.find(m => m.empfohlen)?.id;
   if (!d.open || d.dataset.art !== 'setup') return;          // inzwischen geschlossen oder etwas anderes offen
-  d = dialog('setup', tx`<h2>Qwen einrichten</h2><p>${esc(k.name)} mit ${gb(k.vram)} und ${gb(Math.ceil(h.hw.ram))} RAM. Dazu passen diese Modelle:</p><div class="modelle">${h.modelle.map(m => `<label class="${m.passt ? '' : 'zu'}"><input type="radio" name="modell" value="${m.id}" ${m.id === wahl ? 'checked' : ''} ${m.passt ? '' : 'disabled'}><span>${MODELLTEXT[m.id]}${m.empfohlen ? tx(tx(' <b>empfohlen</b>')) : ''}<small>${m.id.replace('GSQ-RCO-', '')}, ${m.gb.toLocaleString(LOKAL)} GB. ${!m.passt ? tx('Zu groß für diesen PC') : m.ganz ? (k.vram > 14 ? tx('Passt ganz auf die Grafikkarte') : tx('Läuft auf Karte und RAM verteilt')) : tx('Liegt zum Teil im RAM, dadurch langsamer')}${m.treffer ? tx`. ${m.treffer.toLocaleString(LOKAL)} % wie das Original` : ''}</small></span></label>`).join('')}</div>
+  // Vorgewaehlt ist die erkannte Karte. Was nicht geht, steht mit da, damit klar ist, warum
+  const erkannt = h.hw.karten?.find(x => x.geht)?.name, karten = (h.hw.karten || [k]).map(x => `<option ${x === k || x.name === k.name ? 'selected' : ''} ${x.geht ? '' : 'disabled'} value="${esc(x.name)}">${esc(x.name)}${x.geht ? `, ${gb(x.vram)}` : ` (${tx('geht nicht')})`}${x.name === erkannt ? ` (${tx('erkannt')})` : ''}</option>`).join('');
+  d = dialog('setup', tx`<h2>Qwen einrichten</h2><label class="gpu"><span>Grafikkarte</span><select class="feld" data-gpu>${karten}</select></label><p>Mit ${gb(k.vram)} Grafikspeicher und ${gb(Math.ceil(h.hw.ram))} RAM passen diese Modelle:</p><div class="modelle">${h.modelle.map(m => `<label class="${m.passt ? '' : 'zu'}"><input type="radio" name="modell" value="${m.id}" ${m.id === wahl ? 'checked' : ''} ${m.passt ? '' : 'disabled'}><span>${MODELLTEXT[m.id]}${m.empfohlen ? tx(tx(' <b>empfohlen</b>')) : ''}<small>${m.id.replace('GSQ-RCO-', '')}, ${m.gb.toLocaleString(LOKAL)} GB. ${!m.passt ? tx('Zu groß für diesen PC') : m.ganz ? (k.vram > 14 ? tx('Passt ganz auf die Grafikkarte') : tx('Läuft auf Karte und RAM verteilt')) : tx('Liegt zum Teil im RAM, dadurch langsamer')}${m.treffer ? tx`. ${m.treffer.toLocaleString(LOKAL)} % wie das Original` : ''}</small></span></label>`).join('')}</div>
     <div class="ort"><span><b></b><small></small></span><button class="knopf" data-ort>Ändern</button></div>
     <p class="klein">Geladen wird direkt von GitHub (Strata, die Engine) und Hugging Face (das Modell). Danach läuft alles ohne Internet auf deinem PC.</p><p class="fehlt" hidden></p>
     <div class="knoepfe"><button class="knopf" data-zu>Später</button><button class="knopf haupt"></button></div>`);
   const los = d.querySelector('.haupt'), m = () => h.modelle.find(x => x.id === d.querySelector('[name=modell]:checked')?.value);
   const zeig = () => { d.querySelector('.ort b').textContent = ordner; d.querySelector('.ort small').textContent = tx`${gb(platz)} frei, nötig sind rund ${gb(m()?.platz || 55)}`; const zuKlein = m() && platz < m().platz && h.modell !== m().id; los.disabled = !m() || zuKlein; los.textContent = !m() ? tx('Kein Modell passt') : h.modell === m().id ? tx('Starten') : tx`${m().laden} GB laden`; const f = d.querySelector('.fehlt'); f.hidden = !zuKlein; f.textContent = tx('Auf diesem Laufwerk ist zu wenig Platz. Wähle einen anderen Ordner.'); };
   d.querySelectorAll('[name=modell]').forEach(x => { x.onchange = zeig; }); zeig();
+  d.querySelector('[data-gpu]').onchange = e => einrichten(e.target.value, { ordner, platz });
   d.querySelector('[data-ort]').onclick = async () => { const o = await ruf('modellOrdner'); if (o) { ordner = o.ordner; platz = o.frei; zeig(); } };
-  los.onclick = async () => { einst.ctx = '128k'; await ruf('einrichten', { ordner, modell: m().id, marke: k.marke, ctx: '128k' }); ladeDialog(); };
+  los.onclick = async () => { einst.ctx = '128k'; await ruf('einrichten', { ordner, modell: m().id, marke: k.marke, karte: k.name, ctx: '128k' }); ladeDialog(); };
 }
 function ladeDialog() {
   const d = dialog('server', tx(`<h2></h2><p class="was"></p><div class="balken"><i></i></div><p class="klein"></p><div class="knoepfe"><button class="knopf" data-ab>Abbrechen</button><button class="knopf haupt" data-weg>Im Hintergrund weiter</button></div>`));

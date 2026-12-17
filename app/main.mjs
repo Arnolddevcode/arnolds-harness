@@ -99,6 +99,7 @@ function serverStarten({ ctx, tief, modell }) {
   server.seit = Date.now();
   S.starten({ tief: !!tief, zusatz: (process.env.QWEN_START_ZUSATZ || '').split(' ').filter(Boolean) }).catch(e => { if (!imBlick()) hinweis(tx('Der Server ist nicht gestartet'), e.message); });
 }
+let hwZuletzt = null;
 const laeuftStart = () => ['laedt', 'raeumt', 'startet'].includes(S.lage.art);
 async function serverStoppen() {
   const l = A.laufende(); if (l.length && fenster) { const { response } = await dialog.showMessageBox(fenster, { type: 'warning', message: tx('Qwen arbeitet gerade'), detail: tx('Wenn der Server jetzt endet, bricht die laufende Aufgabe ab. Das Gespräch bleibt erhalten.'), buttons: [tx('Trotzdem beenden'), tx('Weiterlaufen lassen')], defaultId: 1, cancelId: 1, noLink: true }); if (response) return; }
@@ -184,13 +185,18 @@ const rufe = {
   serverStart: o => serverStarten(o || {}),
   serverStopp: () => serverStoppen(),
   // Einrichtung: was steckt im PC, welches Modell passt, wo ist Platz
-  hardware: async () => {
-    let aktiv = []; try { aktiv = (await app.getGPUInfo('basic')).gpuDevice || []; } catch {}
-    const hw = await S.hardware(process.env.QWEN_HW_TEST ? [] : aktiv); if (process.env.QWEN_HW_TEST) Object.assign(hw, JSON.parse(process.env.QWEN_HW_TEST));
+  hardware: async name => {                                    // mit Namen: nur andere Karte gewaehlt, die Abfrage dauert Sekunden
+    let hw = name && hwZuletzt, aktiv = [];
+    if (!hw) {
+      try { aktiv = (await app.getGPUInfo('basic')).gpuDevice || []; } catch {}
+      hw = await S.hardware(process.env.QWEN_HW_TEST ? [] : aktiv); if (process.env.QWEN_HW_TEST) Object.assign(hw, JSON.parse(process.env.QWEN_HW_TEST));
+      hwZuletzt = hw;
+    }
+    const gewollt = name || einst.strata?.karte; hw.karte = hw.karten?.find(k => k.geht && k.name === gewollt) || hw.karte;
     const o = S.ort(), ordner = o?.ordner || await S.vorschlag(); return { hw, modelle: S.modelle(hw), ordner, frei: await S.frei(ordner), modell: o?.modell || null, eigen: S.eigenerPc };
   },
   modellOrdner: async () => { const r = await dialog.showOpenDialog(fenster, { title: tx('Wo soll das Modell liegen?'), properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return null; const o = fs.readdirSync(r.filePaths[0]).length ? path.join(r.filePaths[0], 'Arnolds Harness Modell') : r.filePaths[0]; return { ordner: o, frei: await S.frei(o) }; },
-  einrichten: async o => { if (server.an) await S.stoppen(); server.seit = Date.now(); S.einrichten({ ordner: String(o.ordner), modell: String(o.modell), marke: o.marke, ctx: ['128k', '256k'].includes(o.ctx) ? o.ctx : '128k' }).catch(e => sende('server_lage', { ...S.lage, art: 'fehler', text: e.message })); },
+  einrichten: async o => { if (server.an) await S.stoppen(); server.seit = Date.now(); S.einrichten({ ordner: String(o.ordner), modell: String(o.modell), marke: o.marke, karte: String(o.karte || ''), ctx: ['128k', '256k'].includes(o.ctx) ? o.ctx : '128k' }).catch(e => sende('server_lage', { ...S.lage, art: 'fehler', text: e.message })); },
   serverProtokoll: () => S.letzteZeilen(),
   update: () => ({ ...U.update, jetzt: U.version, moeglich: U.moeglich() }),
   updatePruefen: async () => ({ ...(await U.pruefen()), jetzt: U.version, moeglich: U.moeglich() }),

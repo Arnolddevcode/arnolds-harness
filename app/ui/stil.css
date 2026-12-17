@@ -166,3 +166,4 @@ dialog[data-art=browser] { width: min(560px, 92vw); } .wegweiser { padding-left:
 .wegweiser b { white-space: nowrap; }
 dialog[data-art=sprache] { width: min(420px, 92vw); } .sprachen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; } .sprachen .knopf { padding: 14px; font-size: 16px; }
 .sprachen .knopf { text-align: center; justify-content: center; }
+dialog .gpu { display: flex; align-items: center; gap: 14px; margin: 12px 0 0; } dialog .gpu > span { font-size: 13.5px; color: var(--leise); } dialog .gpu select { flex: 1; min-width: 0; } dialog .gpu + p { margin: 12px 0 0; }

@@ -133,22 +133,70 @@ async function controlHolen(o, signal) {
   fs.rmSync(zip, { force: true }); if (!ok || !fs.existsSync(path.join(neu, 'strata.py'))) throw new Error(tx('Strata ließ sich nicht entpacken.'));
   fs.renameSync(neu, o.control);
 }
-export async function einrichten({ ordner, modell, marke, ctx }) {
+export async function einrichten({ ordner, modell, marke, ctx, karte }) {
   if (EIGEN) throw new Error(tx('Hier ist schon alles eingerichtet.'));
   if (kind || abbruch) throw new Error(tx('Es läuft schon eine Einrichtung.'));
   const m = MODELLE.find(x => x.id === modell); if (!m) throw new Error(tx('Unbekanntes Modell.'));
   ordner = path.resolve(String(ordner)); fs.mkdirSync(ordner, { recursive: true });
   const schon = einst.strata?.ordner === ordner && einst.strata.modell === modell;
   const g = await frei(ordner); if (!schon && g < m.platz) throw new Error(tx`Auf diesem Laufwerk sind ${Math.round(g)} GB frei, nötig sind rund ${m.platz} GB. Wähle einen anderen Ordner.`);
-  einst.strata = { ordner, modell, marke: marke === 'amd' ? 'amd' : 'nvidia', fertig: schon && !!einst.strata.fertig }; einst.ctx = ctx || einst.ctx; einstSpeichern();
+  einst.strata = { ordner, modell, marke: marke === 'amd' ? 'amd' : 'nvidia', karte: karte || null, fertig: schon && !!einst.strata.fertig }; einst.ctx = ctx || einst.ctx; einstSpeichern();
   return starten({ einrichten: true });
 }
 
 // ---------- Starten und Stoppen ----------
 const gesund = async () => { try { const r = await fetch(QWEN + '/health', { signal: AbortSignal.timeout(2000) }); return r.ok ? await r.json() : null; } catch { return null; } };
 function bildAufloesung(o) {                                  // Strata-Standard 300 Bild-Tokens ist zu grob fuer Text in Bildschirmfotos
-  const f = path.join(o.lokal, 'Strata', 'install', `strata-${FAMILIE}-${o.modell.toLowerCase()}.json`), j = fs.existsSync(f) && lesenJson(f, null);
+  const f = installDatei(o), j = fs.existsSync(f) && lesenJson(f, null);
   if (j?.vision && (j.vision.max_tokens !== 1024 || j.vision.gpu)) { j.vision.max_tokens = 1024; j.vision.gpu = false; schreibenJson(f, j); }
+}
+// ---------- Welche Grafikkarte ----------
+// Strata merkt sich bei AMD die Nummer, die Windows der Karte gibt. Die Engine zaehlt anders: Steckt im Prozessor noch eine Grafikeinheit
+// (Ryzen 7000/9000), ist die ihre Nummer 0, und der Start bricht ab. Darum fragen wir das Werkzeug der Engine selbst.
+const INTERN = /^gfx(90c|103[567]|1103|115[0-2])$/, gleich = x => String(x || '').toLowerCase().replace(/\((r|tm)\)|amd|radeon|\s+/g, '');
+export function hipNummer(text, name) {
+  const l = []; for (const z of String(text).split(/\r?\n/).map(x => x.trim())) {
+    const g = /^device\s+(\d+):\s*(.*)$/.exec(z); if (g) { l.push({ nr: Number(g[1]), name: g[2], arch: '', gb: 0, intern: false, geht: true }); continue; }
+    const k = l.at(-1); if (!k) continue; const a = /^arch\s+(gfx[0-9a-f]+)\s*,\s*([\d.]+)\s*GiB(.*)$/.exec(z);
+    if (a && !k.arch) { k.arch = a[1]; k.gb = Number(a[2]); k.intern = /integrated/.test(a[3]) || INTERN.test(a[1]); } else if (z.startsWith('cannot run:')) k.geht = false;
+  }
+  const da = l.filter(k => k.geht), gut = da.filter(k => !k.intern), reihe = (gut.length ? gut : da).sort((a, b) => b.gb - a.gb || a.nr - b.nr);
+  return (reihe.find(k => name && gleich(k.name) === gleich(name)) || reihe[0])?.nr ?? null;
+}
+const installDatei = o => path.join(o.lokal, 'Strata', 'install', `strata-${FAMILIE}-${o.modell.toLowerCase()}.json`);
+async function hipFragen(o) {
+  const w = path.join(o.lokal, 'Strata', 'components'); if (!fs.existsSync(w)) return null;
+  const l = (await fs.promises.readdir(w, { recursive: true }).catch(() => [])).filter(f => /hip[^\\/]*[\\/]strata-device\.exe$/i.test(f)).map(f => path.join(w, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  const env = { ...process.env }; delete env.HIP_VISIBLE_DEVICES; delete env.ROCR_VISIBLE_DEVICES;
+  return l[0] ? hipNummer(await ruf(l[0], ['--list-devices'], { cwd: path.dirname(l[0]), env, timeout: 60000 }), einst.strata?.karte) : null;
+}
+// "env" in Stratas Konfiguration hat Vorrang vor der gemerkten Nummer. Gibt true zurueck, wenn sich etwas geaendert hat
+function hipSetzen(o, nr) {
+  const f = installDatei(o), j = nr !== null && fs.existsSync(f) && lesenJson(f, null); if (!j || j.env?.HIP_VISIBLE_DEVICES === String(nr)) return false;
+  j.env = { ...j.env, HIP_VISIBLE_DEVICES: String(nr) }; schreibenJson(f, j); return true;
+}
+function engineProtokoll(o) {                                  // nur das Protokoll dieses Starts
+  const d = path.join(o.lokal, 'Strata', 'launch'); if (!fs.existsSync(d)) return '';
+  const l = fs.readdirSync(d).filter(f => f.endsWith('.engine.log')).map(f => path.join(d, f)).filter(f => fs.statSync(f).mtimeMs >= seit - 2000).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+  return l[0] ? fs.readFileSync(l[0], 'utf8').split('engine started:').slice(1).pop() || '' : '';
+}
+export const falscheKarte = log => /GPU \d+ \([^)]*(?:\([^)]*\)[^)]*)*\) is not an architecture this Strata engine was compiled for/.test(log);
+async function naechsteKarte(o, versuch) {
+  if (!falscheKarte(engineProtokoll(o))) return false;
+  if (hipSetzen(o, await hipFragen(o))) return true;
+  return versuch < 4 && hipSetzen(o, Number(lesenJson(installDatei(o), {}).env?.HIP_VISIBLE_DEVICES ?? 0) + 1);
+}
+// Mehrere NVIDIA-Karten: Nummer wie nvidia-smi, das versteht Strata direkt
+async function cudaNummer(name) {
+  const l = (await ruf('nvidia-smi', ['--query-gpu=index,name', '--format=csv,noheader'])).split(/\r?\n/).map(z => /^(\d+),\s*(.+)$/.exec(z.trim())).filter(Boolean);
+  return l.length > 1 && name ? l.find(m => gleich(m[2]) === gleich(name))?.[1] ?? null : null;
+}
+// Der Grafikspeicher braucht unter Windows auch Platz in der Auslagerungsdatei. Waechst sie erst bei Bedarf, scheitern AMD-Karten daran (Strata #60)
+export const auslagerungKlein = text => !(String(text).match(/\.sys\s+(\d+)\s+\d+/gi) || []).some(z => Number(/\s(\d+)\s/.exec(z)[1]) >= 32000);
+async function speicherHinweis(o) {
+  if (o.marke !== 'amd' || !engineProtokoll(o)) return '';
+  const t = await ruf(path.join(SYS32, 'reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management', '/v', 'PagingFiles']);
+  return auslagerungKlein(t) ? (/[.!?]\s*$/.test(lage.fehlerZeile || '') ? ' ' : '. ') + tx('Bei AMD-Karten hilft oft eine größere Auslagerungsdatei: Drück Windows + R, gib SystemPropertiesPerformance ein, dann Erweitert, Ändern. Schalte „Automatisch verwalten“ aus, trag bei „Benutzerdefinierte Größe“ zweimal 65536 ein, klick auf Festlegen und starte Windows neu.') : '';
 }
 export async function starten({ tief = false, einrichten: neu = false, zusatz = [] } = {}) {
   if (kind || abbruch || ['raeumt', 'startet', 'laedt'].includes(lage.art)) return;
@@ -165,14 +213,23 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     }
     abbruch.signal.throwIfAborted(); bildAufloesung(o);
     setze({ art: neu ? 'laedt' : 'startet', text: tx('Das Modell wird in den Speicher geladen'), prozent: null });
+    if (o.marke === 'amd') hipSetzen(o, await hipFragen(o));
+    const gpu = o.marke === 'nvidia' ? await cudaNummer(einst.strata?.karte) : null;
     const args = ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', einst.ctx, '--parallel', '1', '--vision', 'cpu', '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
-      ...(o.marke ? ['--backend', o.marke] : []), ...(o.eigen ? ['--drafting', 'dflash2', '--set', 'vram-reserve-mib=256'] : []), ...zusatz];
-    await new Promise((res, rej) => {
+      ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(o.eigen ? ['--drafting', 'dflash2', '--set', 'vram-reserve-mib=256'] : []), ...zusatz];
+    const einmal = () => new Promise((res, rej) => {
       kind = strata(o, args); let rest = '';
       const lies = d => { rest += d; const l = rest.split(/\r?\n|\r/); rest = l.pop(); if (rest.length > 4000) rest = ''; l.filter(x => x.trim()).forEach(deuten); };
       kind.stdout.setEncoding('utf8').on('data', lies); kind.stderr.setEncoding('utf8').on('data', lies);
       kind.on('error', rej); kind.on('close', code => { kind = null; if (rest.trim()) deuten(rest); code === 0 ? res() : rej(new Error(lage.fehlerZeile || tx('Strata ist nicht gestartet.'))); });
     });
+    for (let versuch = 1; ; versuch++) {
+      try { await einmal(); break; } catch (e) {
+        if (abbruch.signal.aborted) throw e;
+        if (o.marke === 'amd' && await naechsteKarte(o, versuch)) { lage.fehlerZeile = null; seit = Date.now(); setze({ text: tx('Die andere Grafikkarte wird versucht'), prozent: null }); continue; }
+        e.message += await speicherHinweis(o); throw e;
+      }
+    }
     if (!(await warten(60000))) throw new Error(lage.fehlerZeile || tx('Der Server antwortet nicht.'));
     if (!o.eigen) { einst.strata.fertig = true; einstSpeichern(); }
     setze({ art: 'an', text: '', prozent: null }); logLesen(true); brueckeStarten(o);
