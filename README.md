@@ -8,7 +8,7 @@
 
 <p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Download the installer</a></b> &nbsp;|&nbsp; <a href="README.de.md">Deutsch</a></p>
 
-Arnolds Harness reads and edits files, runs commands, searches the web, operates your browser and looks at images. The language model runs on your own graphics card, so you need no account and no AI provider. The app speaks English and German and asks for your language on first start.
+Arnolds Harness reads and edits files, runs commands, searches the web, browses in its own built-in browser, operates your mouse and keyboard and looks at images. The language model runs on your own graphics card, so you need no account and no AI provider. If you want, you can also use other models, local or in the cloud. The app speaks English and German and asks for your language on first start.
 
 ![The model added a pause key to a small game and asks before it runs a command](images/approval.png)
 
@@ -17,13 +17,18 @@ Arnolds Harness reads and edits files, runs commands, searches the web, operates
 | Area | What works |
 |---|---|
 | **Files and commands** | Reads, edits and tests projects. It keeps a backup of every file it changes |
-| **Browser** | Opens, reads, clicks and fills in pages in Microsoft Edge through the bundled [extension](#the-browser-extension) |
+| **Built-in browser** | A browser on the right of the chat (Ctrl+B). The model opens, reads, clicks and fills in pages there. Sign-ins stay, in a profile of its own |
+| **Your own browser** | Edge, Chrome, Brave, Opera, Vivaldi and Firefox through the bundled [extension](#the-browser-extension), for pages with your own sign-ins |
+| **PC control** | Screenshots, mouse and keyboard for any program, such as Paint, WhatsApp or the Windows settings. [Esc stops it](#pc-control) |
+| **Models** | Qwen4 on your graphics card by default. Also Ollama, LM Studio, llama.cpp, your own server, or OpenAI, Anthropic and OpenRouter with your own key |
+| **Context window** | A slider from 8K up to 1 million tokens, as far as the model supports it. Click the number to type your own |
 | **Attachments** | Images, PDF, Word, Excel, PowerPoint, text, and emails from your mailbox (read-only) |
 | **Skills** | Ready-made instructions from skills.sh and GitHub. It can find and install them itself |
 | **Plugins** | Services and programs through the open standard MCP |
 | **Instructions** | Your own rules in `Acode.md`, for everything or per project. It also reads `AGENTS.md` |
 | **Web search** | Exa without sign-in, or Brave, Tavily, Google and SearXNG with your own access |
 | **Thinking levels** | Low to Max, plus Ultracode for hard tasks |
+| **Advanced settings** | Engine, model build, VRAM reserve, KV cache, image reader and more, for people who like to tune |
 
 ![The settings with two connected plugins](images/plugins.png)
 
@@ -39,7 +44,7 @@ Arnolds Harness reads and edits files, runs commands, searches the web, operates
 > [!WARNING]
 > **In Onlydel the agent can do almost anything on your PC without asking:** overwrite files, delete single files, run programs and send data to the internet. Its last safeguard stops it when a command deletes several things at once, and that check does not catch every case. Back up important files before you turn it on.
 
-At every level it also asks before buying, sending and deleting on websites, for files with credentials, and before installing skills and plugins.
+At every level it also asks before buying, sending and deleting on websites, for files with credentials, and before installing skills and plugins. Before it takes over mouse and keyboard, it asks once per chat (not in Onlydel).
 
 ## What you need
 
@@ -67,17 +72,30 @@ The app detects your hardware and suggests a matching build of Qwen4-35B-A3B:
 
 1. [Download the installer](https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe) and open it. Windows shows a warning because the program is not signed with a purchased certificate: choose "More info", then "Run anyway".
 2. Choose your language. The app then suggests a model, and one click downloads everything.
-3. While it downloads, the app walks you through connecting the browser.
+3. While it downloads, the app offers to connect your own browser. You can skip that: the built-in browser works right away.
 
 Updates arrive by themselves. They are signed and checked before they are installed.
 
+## PC control
+
+Turn it on or off with **PC control** at the bottom left of the app. While the model works, the app window gets out of the way and a bar at the top of the screen shows what it is doing.
+
+| Question | Answer |
+|---|---|
+| How do I stop it? | Press **Esc**, or **Ctrl+Alt+End**. Mouse and keyboard are yours again at once |
+| What does it see? | Screenshots of your screen while a task runs, nothing in between |
+| Does it type passwords? | No. Only you type passwords and PINs |
+| How does it work? | A small helper program (`hand\hand.exe`) moves the mouse and presses keys. The model points at spots in the screenshot |
+
 ## The browser extension
 
-It lets the model operate Microsoft Edge. It comes with the installer, but you have to turn it on once yourself, because Edge does not let programs do that:
+You only need it if the model should use pages with your own sign-ins. For everything else there is the built-in browser. The extension works in Edge, Chrome, Brave, Opera, Vivaldi and Firefox. It comes with the installer, but you have to turn it on once yourself, because browsers do not let programs do that:
 
-1. Click **Browser** at the bottom left of the app, then **Open Edge**. The address `edge://extensions` is already copied: paste it and press Enter.
+1. Click **Extension** at the bottom left of the app and pick your browser. **Open** copies the address of its extensions page: paste it and press Enter.
 2. Turn on **Developer mode** and leave it on.
 3. Click **Load unpacked** and select the folder whose path the app copies for you.
+
+**Firefox:** load the file as a temporary add-on, then enter the pairing code from the app in the extension's settings. Firefox forgets temporary add-ons when it closes, until the extension is signed by Mozilla.
 
 | Question | Answer |
 |---|---|
@@ -87,7 +105,7 @@ It lets the model operate Microsoft Edge. It comes with the installer, but you h
 
 ## What leaves your PC
 
-The model runs locally. Only these go to the internet: web searches (to Exa by default), pages it opens, data for plugins you connect, commands that use the internet, and the check for updates. Passwords and keys are stored encrypted through Windows.
+The model runs locally. If you pick a cloud model (OpenAI, Anthropic, OpenRouter), your chats go to that provider, and the app shows a notice. Otherwise only these go to the internet: web searches (to Exa by default), pages it opens, data for plugins you connect, commands that use the internet, and the check for updates. Passwords and keys are stored encrypted through Windows.
 
 ## Run from source
 
@@ -100,14 +118,17 @@ npm install
 npm start
 ```
 
-`npm test` checks model selection, updates, permissions, skills, plugins and translations. `npm run setup` builds the installer.
+`npm test` checks model selection, updates, permissions, skills, plugins, advanced settings and translations. `npm run setup` builds the installer.
 
 | Folder | Contents |
 |---|---|
 | `app\main.mjs`, `app\kern` | Agent, tools, permissions, plugins, updates |
 | `app\ui` | Interface, without a framework |
 | `app\ui\en.js`, `app\kern\en.mjs` | English texts. The German text in the code is the key |
-| `browser-erweiterung` | Extension for Edge |
+| `app\kern\anbieter.mjs`, `app\kern\fremd.mjs` | Other models (OpenAI-compatible and Anthropic) |
+| `app\kern\innenbrowser.mjs` | Built-in browser |
+| `app\kern\computer.mjs`, `hand` | PC control. `hand\hand.cs` is built with the C# compiler that comes with Windows |
+| `browser-erweiterung` | Extension for Chromium browsers. `firefox.mjs` builds the Firefox version |
 | `claude_lokal_hook.py` | Rules for deleting in LAuto and Onlydel |
 | `werkzeuge` | Screenshots and image comparison |
 | `update` | Build, sign and publish the installer |

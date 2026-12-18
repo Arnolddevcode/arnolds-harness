@@ -8,7 +8,7 @@
 
 <p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Setup herunterladen</a></b> &nbsp;|&nbsp; <a href="README.md">English</a></p>
 
-Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, bedient deinen Browser und sieht sich Bilder an. Das Sprachmodell rechnet dabei auf deiner eigenen Grafikkarte. Du brauchst kein Konto und keinen KI-Anbieter. Die App spricht Deutsch und Englisch und fragt beim ersten Start danach.
+Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, surft im eingebauten Browser, bedient Maus und Tastatur und sieht sich Bilder an. Das Sprachmodell rechnet dabei auf deiner eigenen Grafikkarte. Du brauchst kein Konto und keinen KI-Anbieter. Wenn du willst, nimmst du auch andere Modelle, lokal oder aus der Cloud. Die App spricht Deutsch und Englisch und fragt beim ersten Start danach.
 
 ![Das Modell hat einem kleinen Spiel eine Pause-Taste gegeben und fragt vor einem Befehl](images/approval.png)
 
@@ -17,13 +17,18 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, bed
 | Bereich | Das geht |
 |---|---|
 | **Dateien und Befehle** | Projekte lesen, ändern und testen. Von geänderten Dateien legt er vorher eine Sicherung an |
-| **Browser** | Seiten in Microsoft Edge öffnen, lesen, anklicken und ausfüllen, über die mitgelieferte [Erweiterung](#die-browser-erweiterung) |
+| **Eingebauter Browser** | Ein Browser rechts neben dem Chat (Strg+B). Dort öffnet, liest, klickt und füllt das Modell Seiten. Anmeldungen bleiben, in einem eigenen Profil |
+| **Dein eigener Browser** | Edge, Chrome, Brave, Opera, Vivaldi und Firefox über die mitgelieferte [Erweiterung](#die-browser-erweiterung), für Seiten mit deinen eigenen Anmeldungen |
+| **PC-Steuerung** | Bildschirmfotos, Maus und Tastatur für jedes Programm, etwa Paint, WhatsApp oder die Windows-Einstellungen. [Esc beendet es](#pc-steuerung) |
+| **Modelle** | Ab Werk Qwen4 auf deiner Grafikkarte. Dazu Ollama, LM Studio, llama.cpp, ein eigener Server, oder OpenAI, Anthropic und OpenRouter mit eigenem Schlüssel |
+| **Kontextfenster** | Regler von 8K bis 1 Million Tokens, soweit das Modell es kann. Klick auf die Zahl, um sie selbst einzutippen |
 | **Anhänge** | Bilder, PDF, Word, Excel, PowerPoint, Text und E-Mails aus deinem Postfach (nur lesend) |
 | **Skills** | Fertige Anleitungen von skills.sh und GitHub. Er sucht und installiert sie auf Wunsch selbst |
 | **Plugins** | Dienste und Programme über den offenen Standard MCP |
 | **Anweisungen** | Eigene Regeln in `Acode.md`, für alles oder je Projekt. `AGENTS.md` liest er mit |
 | **Websuche** | Exa ohne Anmeldung, oder Brave, Tavily, Google und SearXNG mit eigenem Zugang |
 | **Denkstufen** | Low bis Max, dazu Ultracode für große Aufgaben |
+| **Erweiterte Einstellungen** | Engine, Modellfassung, VRAM-Reserve, KV-Cache, Bildleser und mehr, für alle, die gern schrauben |
 
 ![Die Einstellungen mit zwei verbundenen Plugins](images/plugins.png)
 
@@ -39,7 +44,7 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, bed
 > [!WARNING]
 > **In Onlydel kann der Agent fast alles auf deinem PC tun, ohne zu fragen:** Dateien überschreiben, einzeln löschen, Programme ausführen und Daten ins Internet schicken. Als letzte Sicherung hält ihn das Löschen mehrerer Dinge an. Diese Prüfung erkennt nicht jeden Weg. Sichere wichtige Dateien, bevor du die Stufe einschaltest.
 
-Nachfragen kommen in jeder Stufe auch beim Kaufen, Senden und Löschen auf Webseiten, bei Dateien mit Zugangsdaten und vor dem Installieren von Skills und Plugins.
+Nachfragen kommen in jeder Stufe auch beim Kaufen, Senden und Löschen auf Webseiten, bei Dateien mit Zugangsdaten und vor dem Installieren von Skills und Plugins. Bevor er Maus und Tastatur übernimmt, fragt er einmal pro Gespräch (nicht in Onlydel).
 
 ## Was du brauchst
 
@@ -67,17 +72,30 @@ Die App erkennt deine Hardware und schlägt die passende Fassung von Qwen4-35B-A
 
 1. [Setup herunterladen](https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe) und öffnen. Windows warnt, weil das Programm nicht mit einem gekauften Zertifikat signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 2. Wähle deine Sprache. Danach schlägt die App ein Modell vor, ein Klick lädt alles.
-3. Während des Downloads führt sie dich durch das Verbinden des Browsers.
+3. Während des Downloads bietet sie an, deinen eigenen Browser zu verbinden. Das kannst du überspringen: Der eingebaute Browser geht sofort.
 
 Updates kommen von allein. Sie sind unterschrieben und werden vor dem Einspielen geprüft.
 
+## PC-Steuerung
+
+Ein- und ausschalten mit **PC-Steuerung** links unten in der App. Während das Modell arbeitet, geht das App-Fenster aus dem Weg, und eine Leiste oben am Bildschirm zeigt, was es gerade tut.
+
+| Frage | Antwort |
+|---|---|
+| Wie halte ich es an? | **Esc** drücken, oder **Strg+Alt+Ende**. Maus und Tastatur gehören sofort wieder dir |
+| Was sieht es? | Bildschirmfotos, während eine Aufgabe läuft, dazwischen nichts |
+| Tippt es Passwörter? | Nein. Passwörter und PINs tippst nur du |
+| Wie geht das? | Ein kleines Hilfsprogramm (`hand\hand.exe`) bewegt die Maus und drückt Tasten. Das Modell zeigt dafür auf Stellen im Bildschirmfoto |
+
 ## Die Browser-Erweiterung
 
-Mit ihr bedient das Modell Microsoft Edge. Sie steckt im Setup. Einschalten musst du sie einmal selbst, weil Edge das keinem Programm erlaubt:
+Nötig ist sie nur, wenn das Modell Seiten mit deinen eigenen Anmeldungen bedienen soll. Für alles andere gibt es den eingebauten Browser. Sie läuft in Edge, Chrome, Brave, Opera, Vivaldi und Firefox. Sie steckt im Setup. Einschalten musst du sie einmal selbst, weil Browser das keinem Programm erlauben:
 
-1. In der App links unten auf **Browser** klicken, dann auf **Edge öffnen**. Die Adresse `edge://extensions` ist schon kopiert: einfügen, Enter.
+1. In der App links unten auf **Erweiterung** klicken und deinen Browser wählen. **Öffnen** kopiert die Adresse seiner Erweiterungsseite: einfügen, Enter.
 2. Den **Entwicklermodus** einschalten und eingeschaltet lassen.
-3. Auf **Entpackte laden** klicken und den Ordner wählen, dessen Pfad die App dir kopiert.
+3. Auf **Entpackte Erweiterung laden** klicken und den Ordner wählen, dessen Pfad die App dir kopiert.
+
+**Firefox:** die Datei als temporäres Add-on laden, dann in den Einstellungen der Erweiterung den Kopplungscode aus der App eintragen. Temporäre Add-ons vergisst Firefox beim Beenden, bis die Erweiterung von Mozilla signiert ist.
 
 | Frage | Antwort |
 |---|---|
@@ -87,7 +105,7 @@ Mit ihr bedient das Modell Microsoft Edge. Sie steckt im Setup. Einschalten muss
 
 ## Was deinen PC verlässt
 
-Das Modell rechnet lokal. Ins Internet gehen nur Websuchen (ab Werk an Exa), aufgerufene Webseiten, Daten an Plugins, die du verbindest, Befehle mit Internetzugriff und die Suche nach Updates. Passwörter und Schlüssel speichert die App verschlüsselt über Windows.
+Das Modell rechnet lokal. Wählst du ein Cloud-Modell (OpenAI, Anthropic, OpenRouter), gehen deine Gespräche an diesen Anbieter, und die App weist darauf hin. Sonst gehen ins Internet nur Websuchen (ab Werk an Exa), aufgerufene Webseiten, Daten an Plugins, die du verbindest, Befehle mit Internetzugriff und die Suche nach Updates. Passwörter und Schlüssel speichert die App verschlüsselt über Windows.
 
 ## Aus dem Quellcode starten
 
@@ -100,13 +118,17 @@ npm install
 npm start
 ```
 
-`npm test` prüft Modellauswahl, Updates, Freigaben, Skills, Plugins und Übersetzungen. `npm run setup` baut das Setup.
+`npm test` prüft Modellauswahl, Updates, Freigaben, Skills, Plugins, erweiterte Einstellungen und Übersetzungen. `npm run setup` baut das Setup.
 
 | Ordner | Inhalt |
 |---|---|
 | `app\main.mjs`, `app\kern` | Agent, Werkzeuge, Freigaben, Plugins, Updates |
 | `app\ui` | Oberfläche, ohne Framework |
-| `browser-erweiterung` | Erweiterung für Edge |
+| `app\ui\en.js`, `app\kern\en.mjs` | Englische Texte. Der deutsche Text im Code ist der Schlüssel |
+| `app\kern\anbieter.mjs`, `app\kern\fremd.mjs` | Andere Modelle (OpenAI-kompatibel und Anthropic) |
+| `app\kern\innenbrowser.mjs` | Eingebauter Browser |
+| `app\kern\computer.mjs`, `hand` | PC-Steuerung. `hand\hand.cs` baut der C#-Compiler, der bei Windows dabei ist |
+| `browser-erweiterung` | Erweiterung für Chromium-Browser. `firefox.mjs` baut die Firefox-Fassung |
 | `claude_lokal_hook.py` | Regeln fürs Löschen in LAuto und Onlydel |
 | `werkzeuge` | Bildschirmfotos und Bildvergleich |
 | `update` | Setup bauen, unterschreiben, veröffentlichen |
