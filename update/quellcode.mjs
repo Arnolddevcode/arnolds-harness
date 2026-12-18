@@ -6,7 +6,7 @@ const [text, ...r] = process.argv.slice(2), halt = t => { console.error('FEHLER:
 const gh = path.join(hier, 'gh', 'bin', 'gh.exe'), env = { ...process.env, GH_CONFIG_DIR: path.join(hier, 'geheim', 'gh'), GH_PROMPT_DISABLED: '1' };
 const git = (...a) => { const p = spawnSync('git', ['-c', 'credential.helper=', '-c', `credential.helper=!'${gh.replaceAll('\\', '/')}' auth git-credential`, '-c', 'core.autocrlf=false', ...a], { cwd: Q, env, encoding: 'utf8' }); if (p.status !== 0) halt(`git ${a[0]}: ${p.stderr}`); return p.stdout.trim(); };
 if (!fs.existsSync(path.join(Q, '.git'))) { fs.mkdirSync(Q, { recursive: true }); git('clone', `https://github.com/${ziel}.git`, '.'); } else git('pull', '--ff-only');
-const LISTE = ['app/main.mjs', 'app/preload.cjs', 'app/marke.mjs', 'app/package.json', 'app/package-lock.json', 'app/aktualisierung.json', 'app/kern', 'app/ui', 'app/test', 'browser-erweiterung', 'werkzeuge', 'claude_lokal_hook.py',
+const LISTE = ['app/main.mjs', 'app/preload.cjs', 'app/marke.mjs', 'app/package.json', 'app/package-lock.json', 'app/aktualisierung.json', 'app/kern', 'app/ui', 'app/test', 'browser-erweiterung', 'hand/hand.cs', 'hand/bauen.mjs', 'werkzeuge', 'claude_lokal_hook.py',
   'update/veroeffentlichen.mjs', 'update/veroeffentlichen.cmd', 'update/schluessel.mjs', 'update/quellcode.mjs', 'update/ziel.json', 'update/icon', 'update/repo/banner.html'];
 for (const f of fs.readdirSync(Q)) if (f !== '.git') fs.rmSync(path.join(Q, f), { recursive: true, force: true });
 for (const f of LISTE) fs.cpSync(path.join(SYSTEM, f), path.join(Q, f), { recursive: true, filter: p => !/node_modules|__pycache__|\.log$|\.pem$/.test(p.slice(SYSTEM.length)) });

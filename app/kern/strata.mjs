@@ -165,8 +165,42 @@ export async function einrichten({ ordner, modell, marke, ctx, karte }) {
 // ---------- Starten und Stoppen ----------
 const gesund = async () => { try { const r = await fetch(QWEN + '/health', { signal: AbortSignal.timeout(2000) }); return r.ok ? await r.json() : null; } catch { return null; } };
 function bildAufloesung(o) {                                  // Strata-Standard 300 Bild-Tokens ist zu grob fuer Text in Bildschirmfotos
-  const f = installDatei(o), j = fs.existsSync(f) && lesenJson(f, null);
-  if (j?.vision && (j.vision.max_tokens !== 1024 || j.vision.gpu)) { j.vision.max_tokens = 1024; j.vision.gpu = false; schreibenJson(f, j); }
+  const e = erweitert(), f = installDatei(o), j = fs.existsSync(f) && lesenJson(f, null), gpu = e.bild === 'gpu';
+  if (j?.vision && (j.vision.max_tokens !== e.bildTokens || !!j.vision.gpu !== gpu)) { j.vision.max_tokens = e.bildTokens; j.vision.gpu = gpu; schreibenJson(f, j); }
+}
+
+// ---------- Erweiterte Einstellungen (fuer Leute, die wissen, was sie tun) ----------
+// Gemessen auf diesem PC: VRAM-Reserve 256 statt Strata-Standard 640 brachte +45 % Tempo; DFlash2 als Drafter. Anderswo bleibt Stratas Wahl.
+export const KONTEXTE = ['32k', '64k', '128k', '256k'];
+// Frei waehlbar in 1K-Schritten von 8K bis 256K (mehr ist mit Qwen4 ueber Strata nicht getestet und passt nicht in 24 GB RAM)
+export const kontextOk = v => typeof v === 'string' && /^\d{1,3}k$/.test(v) && +v.slice(0, -1) >= 8 && +v.slice(0, -1) <= 256;
+export const ERWEITERT = { kv: ['standard', 'int8', 'q4_0', 'k8v4', 'fp16'], bild: ['cpu', 'gpu', 'off'], drafting: ['standard', 'auto', 'mtp', 'dflash2', 'off'] };
+export const standardErweitert = () => ({ kv: 'standard', bild: 'cpu', bildTokens: 1024, drafting: EIGEN ? 'dflash2' : 'standard', vramReserve: EIGEN ? 256 : 0, zusatz: '' });
+export const erweitert = () => ({ ...standardErweitert(), ...(einst.erweitert || {}) });
+// Diese Schalter setzt die App selbst; sie aus dem Zusatzfeld zu aendern, wuerde Adresse, Zugang oder Datenordner verbiegen
+const FEST = /^--(port|access|listen|api-key|api-key-env|new-key|no-api-key|show-key|data-dir|move-data|model|model-path|family|context|stop|status|restart|open|feed|output|save-preset|delete-preset|preset|plan|engine-path|pack-path)(=|$)/;
+export function zusatzTeile(text) {
+  const teile = [...String(text || '').matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
+  for (const x of teile) {
+    if (/[;&|<>`$\r\n]/.test(x)) throw new Error(tx`Nicht erlaubtes Zeichen in: ${x}`);
+    if (FEST.test(x)) throw new Error(tx`${x.split('=')[0]} setzt die App selbst.`);
+  }
+  if (teile.length > 40) throw new Error(tx('Zu viele Zusatzangaben.'));
+  return teile;
+}
+// w: Teilmenge von erweitert(); wirft bei ungueltigen Werten
+export function erweitertPruefen(w) {
+  const n = {}, e = erweitert();
+  for (const k of ['kv', 'bild', 'drafting']) if (w[k] !== undefined) { if (!ERWEITERT[k].includes(w[k])) throw new Error(tx`Unbekannter Wert: ${w[k]}`); n[k] = w[k]; }
+  if (w.bildTokens !== undefined) { const v = Math.round(Number(w.bildTokens)); if (!(v >= 256 && v <= 4096)) throw new Error(tx('Bild-Tokens: 256 bis 4096.')); n.bildTokens = v; }
+  if (w.vramReserve !== undefined) { const v = Math.round(Number(w.vramReserve)); if (!(v === 0 || (v >= 64 && v <= 4096))) throw new Error(tx('VRAM-Reserve: 0 (Strata entscheidet) oder 64 bis 4096 MiB.')); n.vramReserve = v; }
+  if (w.zusatz !== undefined) { zusatzTeile(w.zusatz); n.zusatz = String(w.zusatz).trim().slice(0, 1000); }
+  return { ...e, ...n };
+}
+export function engineInfo() {
+  const o = ort(); if (!o) return null;
+  let version = ''; try { version = fs.readFileSync(path.join(o.control, 'VERSION'), 'utf8').trim(); } catch {}
+  return { version: version || CONTROL.version, ordner: o.control, daten: o.daten, modell: o.modell, eigen: o.eigen };
 }
 // ---------- Welche Grafikkarte ----------
 // Strata merkt sich bei AMD die Nummer, die Windows der Karte gibt. Die Engine zaehlt anders: Steckt im Prozessor noch eine Grafikeinheit
@@ -234,8 +268,10 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     await engineUmziehen(o);
     if (o.marke === 'amd') hipSetzen(o, await hipFragen(o));
     const gpu = o.marke === 'nvidia' ? await cudaNummer(einst.strata?.karte) : null;
-    const args = ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', einst.ctx, '--parallel', '1', '--vision', 'cpu', '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
-      ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(o.eigen ? ['--drafting', 'dflash2', '--set', 'vram-reserve-mib=256'] : []), ...zusatz];
+    const e = erweitert();
+    const args = ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', kontextOk(einst.ctx) ? einst.ctx : '128k', '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
+      ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(e.drafting !== 'standard' ? ['--drafting', e.drafting] : []), ...(e.kv !== 'standard' ? ['--kv', e.kv] : []),
+      ...(e.vramReserve ? ['--set', `vram-reserve-mib=${e.vramReserve}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
     const einmal = () => new Promise((res, rej) => {
       kind = strata(o, args); let rest = '';
       const lies = d => { rest += d; const l = rest.split(/\r?\n|\r/); rest = l.pop(); if (rest.length > 4000) rest = ''; l.filter(x => x.trim()).forEach(deuten); };

@@ -1,6 +1,6 @@
 // Arnolds Harness: Hauptprozess (Fenster, Tray, Meldungen, Verbindung zwischen Oberflaeche und Agent)
 import { tx, sprache } from './kern/sprache.mjs';
-import { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, shell, protocol, net, nativeImage, nativeTheme, clipboard } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, shell, protocol, net, nativeImage, nativeTheme, clipboard, globalShortcut, screen } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -12,7 +12,7 @@ import * as A from './kern/agent.mjs';
 import * as S from './kern/strata.mjs';
 import * as U from './kern/update.mjs';
 import { rueckgaengig, hintergrundBeenden } from './kern/werkzeuge.mjs';
-import { browser, schnittstelle } from './kern/browser.mjs';
+import { browser, schnittstelle, kopplungscode } from './kern/browser.mjs';
 import { whatsapp } from './kern/whatsapp.mjs';
 import { anhang } from './kern/dateien.mjs';
 import { projektRegeln } from './kern/prompt.mjs';
@@ -22,6 +22,9 @@ import * as mcp from './kern/mcp.mjs';
 import * as mail from './kern/postfach.mjs';
 import * as suche from './kern/suche.mjs';
 import * as tresor from './kern/tresor.mjs';
+import * as anbieter from './kern/anbieter.mjs';
+import * as IB from './kern/innenbrowser.mjs';
+import * as C from './kern/computer.mjs';
 
 app.setPath('userData', path.join(DATEN, 'electron'));        // alles an einem Ort
 app.setAppUserModelId('Qwen.Lokal');                          // interne Kennung bleibt die alte: daran haengen Updates und angeheftete Symbole
@@ -53,12 +56,13 @@ function fensterAuf() {
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#93aaad', height: 44 },
     webPreferences: { preload: path.join(APP, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, backgroundThrottling: true } });
   fenster.setMenu(null);
+  IB.einrichten(fenster, d => sende('innen', d));
   laden();
   fenster.webContents.on('did-finish-load', () => fenster?.webContents.setZoomFactor(einst.schrift / 100));
   fenster.once('ready-to-show', () => fenster.show());
   fenster.on('resize', () => { if (!fenster.isMaximized()) [einst.breite, einst.hoehe] = fenster.getSize(); });
   // Schliessen heisst: Oberflaeche weg (spart RAM), der Agent arbeitet im Tray weiter
-  fenster.on('closed', () => { fenster = null; einstSpeichern(); if (!beenden && !einst.trayHinweis) { einst.trayHinweis = true; einstSpeichern(); hinweis(tx('Arnolds Harness läuft weiter'), tx('Du findest es neben der Uhr. Rechtsklick beendet es ganz.')); } });
+  fenster.on('closed', () => { fenster = null; IB.weg(); einstSpeichern(); if (!beenden && !einst.trayHinweis) { einst.trayHinweis = true; einstSpeichern(); hinweis(tx('Arnolds Harness läuft weiter'), tx('Du findest es neben der Uhr. Rechtsklick beendet es ganz.')); } });
   fenster.webContents.setWindowOpenHandler(({ url }) => { extern(url); return { action: 'deny' }; });
   fenster.webContents.on('will-navigate', (e, url) => { e.preventDefault(); extern(url); });
   fenster.webContents.on('before-input-event', (e, i) => { if (i.type === 'keyDown' && i.key === 'F12') fenster.webContents.toggleDevTools(); });
@@ -87,6 +91,7 @@ async function serverPruefen() {
 }
 (function uhr() { setTimeout(async () => { try { await serverPruefen(); } catch {} uhr(); }, fenster?.isVisible() || server.startet ? 3000 : 12000); })();
 browser.geaendert = () => serverPruefen().catch(() => {});
+browser.innen = IB; IB.aufmachenSetzen(() => fensterAuf());      // der eingebaute Browser ist immer da, auch wenn das Fenster gerade zu ist
 function pluginStand() { const l = mcp.liste().filter(x => x.an); return { zahl: l.length, an: l.filter(x => x.stand === 'an').length, fehler: l.filter(x => ['fehler', 'anmelden'].includes(x.stand)).length }; }
 let mcpUhr; mcp.beiAenderung(() => { clearTimeout(mcpUhr); mcpUhr = setTimeout(() => { sende('erweitert'); serverPruefen().catch(() => {}); }, 150); });
 
@@ -94,7 +99,7 @@ let mcpUhr; mcp.beiAenderung(() => { clearTimeout(mcpUhr); mcpUhr = setTimeout((
 S.beiAenderung(l => { sende('server_lage', l); if (l.art !== S.beiAenderung.alt) { S.beiAenderung.alt = l.art; serverPruefen().catch(() => {}); } });
 function serverStarten({ ctx, tief, modell }) {
   if (server.an || laeuftStart()) return;
-  if (['128k', '256k'].includes(ctx)) einst.ctx = ctx; einst.tiefTrim = !!tief; einstSpeichern();
+  if (S.kontextOk(ctx)) einst.ctx = ctx; einst.tiefTrim = !!tief; einstSpeichern();
   if (!S.eingerichtet()) { fensterAuf(); sende('server_frage'); return; }
   server.seit = Date.now();
   S.starten({ tief: !!tief, zusatz: (process.env.QWEN_START_ZUSATZ || '').split(' ').filter(Boolean) }).catch(e => { if (!imBlick()) hinweis(tx('Der Server ist nicht gestartet'), e.message); });
@@ -108,8 +113,41 @@ async function serverStoppen() {
 
 // ---------- Agent -> Oberflaeche, Meldungen, WhatsApp ----------
 A.agent.melden = (chat, e) => sende('ereignis', chat, e);
+
+// ---------- Computer-Steuerung: Hinweisleiste, Not-Stopp, Fenster aus dem Weg ----------
+const NOTSTOPP = 'Control+Alt+End';
+const steuer = { aktiv: false, verkleinert: false, leiste: null };
+function leisteZeigen(text) {
+  if (!steuer.leiste || steuer.leiste.isDestroyed()) {
+    const l = steuer.leiste = new BrowserWindow({ width: 560, height: 46, frame: false, transparent: true, alwaysOnTop: true, skipTaskbar: true, focusable: false, resizable: false, show: false, hasShadow: false,
+      webPreferences: { sandbox: true, contextIsolation: true, javascript: true } });
+    l.setIgnoreMouseEvents(true); l.setContentProtection(true); l.setAlwaysOnTop(true, 'screen-saver');   // nicht im Bildschirmfoto, nicht anklickbar
+    const html = `<!doctype html><meta charset="utf-8"><body style="margin:0;font:600 13.5px 'Segoe UI',sans-serif;display:flex;justify-content:center"><div style="background:rgba(24,34,38,.94);color:#f3f6f6;border:1px solid #e8a23a;border-radius:10px;padding:8px 14px;display:flex;gap:10px;align-items:center;white-space:nowrap;max-width:530px;overflow:hidden"><span style="width:9px;height:9px;border-radius:50%;background:#e8a23a;flex:none"></span><span id="t" style="overflow:hidden;text-overflow:ellipsis"></span></div>`;
+    l.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  }
+  const a = screen.getPrimaryDisplay().workArea; steuer.leiste.setBounds({ x: Math.round(a.x + a.width / 2 - 280), y: a.y + 8, width: 560, height: 46 });
+  const setzen = () => steuer.leiste?.webContents.executeJavaScript(`document.getElementById('t').textContent = ${JSON.stringify(text)}`).catch(() => {});
+  steuer.leiste.webContents.isLoading() ? steuer.leiste.webContents.once('did-finish-load', setzen) : setzen();
+  steuer.leiste.showInactive();
+}
+function zurueckholen() { if (steuer.verkleinert && fenster && !fenster.isDestroyed()) { fenster.restore(); fenster.show(); } steuer.verkleinert = false; }
+// Bei jeder Aktion: steht das App-Fenster (wieder) im Weg, kommt es weg. Rueckgabe true = gerade verkleinert
+C.haken.beginnt = () => {
+  if (!steuer.aktiv) { steuer.aktiv = true; try { globalShortcut.register(NOTSTOPP, C.haken.notstopp); } catch { } leisteZeigen(tx('Qwen steuert den PC · Esc beendet')); }
+  if (einst.computerVerkleinern !== false && fenster && !fenster.isDestroyed() && fenster.isVisible() && !fenster.isMinimized() && !A.laufende().some(l => l.offen)) { fenster.minimize(); steuer.verkleinert = true; return true; }
+  return false;
+};
+// Esc (gemeldet von hand.exe) oder Strg+Alt+Ende: alles anhalten, Fenster zurueck
+C.haken.notstopp = () => { A.laufende().forEach(x => A.stoppen(x.chat.id)); if (steuer.aktiv) { leisteZeigen(tx('Angehalten.')); setTimeout(() => { if (!steuer.aktiv) steuer.leiste?.hide(); }, 1500); } zurueckholen(); };
+C.haken.zeigt = t => { if (steuer.aktiv) leisteZeigen(tx`Qwen: ${t} · Esc beendet`); };
+C.haken.endet = () => {
+  if (!steuer.aktiv) return; steuer.aktiv = false;
+  try { globalShortcut.unregister(NOTSTOPP); } catch { }
+  steuer.leiste?.hide(); zurueckholen();
+};
 const unterwegs = lauf => whatsapp.fern || lauf.von === 'whatsapp';
 A.agent.frage = (lauf, f) => {
+  if (steuer.aktiv) zurueckholen();                           // eine Frage muss man sehen koennen
   const text = f.typ === 'frage' ? `${f.frage}${f.optionen?.length ? '\n' + f.optionen.map((o, i) => `${i + 1}. ${o}`).join('\n') : ''}`
     : tx`Freigabe nötig: ${f.grund}\n${f.werkzeug}: ${(f.input.command || f.input.file_path || f.input.url || f.element || f.vorschau || JSON.stringify(f.input)).slice(0, 600)}\n\n${f.felder?.length ? tx('Dafür braucht es geheime Angaben. Das geht nur am PC.') : tx('Antworte mit ja oder nein, oder schreib, was ich stattdessen tun soll.')}`;
   if (unterwegs(lauf)) whatsapp.senden(`❓ ${text}`).catch(() => {});
@@ -155,15 +193,16 @@ async function vonWhatsapp({ text = '', bild }) {
 }
 
 // ---------- Oberflaeche -> Hauptprozess ----------
+const brauchtStrata = id => { try { const m = A.holen(id).modell; return !m || m === anbieter.STRATA || !anbieter.gueltig(m); } catch { return true; } };
 const rufe = {
   anfang: async () => ({ chats: A.liste(), einst: oeffentlich(), verbindungen: await serverPruefen(), erweiterung: path.join(SYSTEM, 'browser-erweiterung'), eigen: S.eigenerPc }),
   liste: () => A.liste(),
   oeffnen: id => { const c = A.holen(id); if (c.neues) { c.neues = false; const g = c.geaendert; A.speichern(c); c.geaendert = g; } return A.ansicht(c); },
   neu: o => A.ansicht(A.neu({ ordner: o?.ordner && einst.zuletzt.includes(o.ordner) ? o.ordner : null })),
   loeschen: async id => { const { response } = await dialog.showMessageBox(fenster, { type: 'warning', message: tx('Gespräch löschen?'), detail: tx('Verlauf, Bilder und Sicherungen dieses Gesprächs werden endgültig gelöscht. Dateien im Projektordner bleiben.'), buttons: [tx('Löschen'), tx('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true }); if (response === 0) A.loeschen(id); return response === 0; },
-  setzen: (id, w) => { const r = A.setzen(id, { titel: w.titel, modus: w.modus, denken: w.denken, ultra: w.ultra }); einstSpeichern(); return r; },
-  senden: async (id, d) => { if (!server.an && !(await gesundheit())) return { art: 'server_aus' }; const dateien = await Promise.all((d.dateien || []).filter(p => typeof p === 'string' && fs.existsSync(p) && fs.statSync(p).isFile()).slice(0, 10).map(p => anhang(p, path.join(ANHAENGE, id)))); return A.senden(id, { text: String(d.text || ''), bilder: (d.bilder || []).filter(b => typeof b === 'string').slice(0, 6), dateien }); },
-  weiter: async id => { if (!(await gesundheit())) return { art: 'server_aus' }; A.weiter(id); },
+  setzen: (id, w) => { const r = A.setzen(id, { titel: w.titel, modus: w.modus, denken: w.denken, ultra: w.ultra, modell: typeof w.modell === 'string' ? w.modell : undefined }); einstSpeichern(); return r; },
+  senden: async (id, d) => { if (brauchtStrata(id) && !server.an && !(await gesundheit())) return { art: 'server_aus' }; const dateien = await Promise.all((d.dateien || []).filter(p => typeof p === 'string' && fs.existsSync(p) && fs.statSync(p).isFile()).slice(0, 10).map(p => anhang(p, path.join(ANHAENGE, id)))); return A.senden(id, { text: String(d.text || ''), bilder: (d.bilder || []).filter(b => typeof b === 'string').slice(0, 6), dateien }); },
+  weiter: async id => { if (brauchtStrata(id) && !(await gesundheit())) return { art: 'server_aus' }; A.weiter(id); },
   stoppen: id => A.stoppen(id),
   antworten: (id, frage, a) => A.antworten(id, frage, { ja: !!a.ja, merken: !!a.merken, text: String(a.text || ''), felder: Object.fromEntries(Object.entries(a.felder || {}).map(([k, v]) => [k, String(v)])) }),
   zusammenfassen: id => A.jetztZusammenfassen(id),
@@ -196,7 +235,7 @@ const rufe = {
     const o = S.ort(), ordner = o?.ordner || await S.vorschlag(); return { hw, modelle: S.modelle(hw), ordner, frei: await S.frei(ordner), modell: o?.modell || null, eigen: S.eigenerPc };
   },
   modellOrdner: async () => { const r = await dialog.showOpenDialog(fenster, { title: tx('Wo soll das Modell liegen?'), properties: ['openDirectory', 'createDirectory'] }); if (r.canceled) return null; const o = fs.readdirSync(r.filePaths[0]).length ? path.join(r.filePaths[0], 'Arnolds Harness Modell') : r.filePaths[0]; return { ordner: o, frei: await S.frei(o) }; },
-  einrichten: async o => { if (server.an) await S.stoppen(); server.seit = Date.now(); S.einrichten({ ordner: String(o.ordner), modell: String(o.modell), marke: o.marke, karte: String(o.karte || ''), ctx: ['128k', '256k'].includes(o.ctx) ? o.ctx : '128k' }).catch(e => sende('server_lage', { ...S.lage, art: 'fehler', text: e.message })); },
+  einrichten: async o => { if (server.an) await S.stoppen(); server.seit = Date.now(); S.einrichten({ ordner: String(o.ordner), modell: String(o.modell), marke: o.marke, karte: String(o.karte || ''), ctx: S.kontextOk(o.ctx) ? o.ctx : '128k' }).catch(e => sende('server_lage', { ...S.lage, art: 'fehler', text: e.message })); },
   serverProtokoll: () => S.letzteZeilen(),
   update: () => ({ ...U.update, jetzt: U.version, moeglich: U.moeglich() }),
   updatePruefen: async () => ({ ...(await U.pruefen()), jetzt: U.version, moeglich: U.moeglich() }),
@@ -207,22 +246,36 @@ const rufe = {
     if (U.update.art === 'bereit') neustart = true; else app.relaunch(); beenden = true; app.quit(); return 'neustart';
   },
   updateEinspielen: () => { if (A.laufende().length) return 'arbeitet'; neustart = true; beenden = true; app.quit(); },
-  // Edge laesst edge://-Seiten nicht von aussen oeffnen. Darum: leerer Tab (Cursor steht in der Adresszeile) und die Adresse zum Einfuegen
-  edgeOeffnen: () => {
-    clipboard.writeText('edge://extensions'); const exe = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean).map(p => path.join(p, 'Microsoft', 'Edge', 'Application', 'msedge.exe')).find(p => fs.existsSync(p));
-    if (!exe) throw new Error(tx('Microsoft Edge ist auf diesem PC nicht zu finden.')); spawn(exe, ['about:blank'], { detached: true, stdio: 'ignore' }).unref();
+  // Browser lassen ihre Erweiterungsseite nicht von aussen oeffnen. Darum: Browser mit leerem Tab starten, die Adresse liegt zum Einfuegen bereit
+  browserOeffnen: art => {
+    const b = BROWSER[art]; if (!b) throw new Error(tx('Unbekannter Browser.'));
+    clipboard.writeText(b.seite); const exe = browserExe(art);
+    if (!exe) throw new Error(tx`${b.name} ist auf diesem PC nicht zu finden.`); spawn(exe, [b.leer], { detached: true, stdio: 'ignore' }).unref();
   },
-  erweiterungOrdner: () => clipboard.writeText(path.join(SYSTEM, 'browser-erweiterung')),
+  browserDa: () => Object.fromEntries(Object.keys(BROWSER).map(a => [a, !!browserExe(a)])),
+  erweiterungOrdner: art => clipboard.writeText(art === 'firefox' ? path.join(SYSTEM, 'browser-erweiterung-firefox', 'manifest.json') : path.join(SYSTEM, 'browser-erweiterung')),
+  kopplungscode: neu => kopplungscode(!!neu),
   meldung: w => { einst.waMeldung = w === 'aus' ? 'aus' : 'weg'; einstSpeichern(); },
   kopieren: t => clipboard.writeText(String(t)),
   thema: f => { if (/^#[0-9a-f]{6}$/i.test(f)) fenster?.setTitleBarOverlay({ color: '#00000000', symbolColor: f, height: 44 }); }
 };
+// ---------- Browser fuer die Erweiterung ----------
+const BROWSER = {
+  edge: { name: 'Microsoft Edge', seite: 'edge://extensions', leer: 'about:blank', pfade: [['ProgramFiles(x86)', 'Microsoft/Edge/Application/msedge.exe'], ['ProgramFiles', 'Microsoft/Edge/Application/msedge.exe'], ['LOCALAPPDATA', 'Microsoft/Edge/Application/msedge.exe']] },
+  chrome: { name: 'Google Chrome', seite: 'chrome://extensions', leer: 'about:blank', pfade: [['ProgramFiles', 'Google/Chrome/Application/chrome.exe'], ['ProgramFiles(x86)', 'Google/Chrome/Application/chrome.exe'], ['LOCALAPPDATA', 'Google/Chrome/Application/chrome.exe']] },
+  brave: { name: 'Brave', seite: 'brave://extensions', leer: 'about:blank', pfade: [['ProgramFiles', 'BraveSoftware/Brave-Browser/Application/brave.exe'], ['LOCALAPPDATA', 'BraveSoftware/Brave-Browser/Application/brave.exe']] },
+  opera: { name: 'Opera', seite: 'opera://extensions', leer: 'about:blank', pfade: [['LOCALAPPDATA', 'Programs/Opera/opera.exe'], ['LOCALAPPDATA', 'Programs/Opera GX/opera.exe'], ['ProgramFiles', 'Opera/opera.exe']] },
+  vivaldi: { name: 'Vivaldi', seite: 'vivaldi://extensions', leer: 'about:blank', pfade: [['LOCALAPPDATA', 'Vivaldi/Application/vivaldi.exe'], ['ProgramFiles', 'Vivaldi/Application/vivaldi.exe']] },
+  firefox: { name: 'Firefox', seite: 'about:debugging#/runtime/this-firefox', leer: 'about:blank', pfade: [['ProgramFiles', 'Mozilla Firefox/firefox.exe'], ['ProgramFiles(x86)', 'Mozilla Firefox/firefox.exe'], ['LOCALAPPDATA', 'Mozilla Firefox/firefox.exe']] }
+};
+const browserExe = art => BROWSER[art]?.pfade.map(([v, p]) => process.env[v] && path.join(process.env[v], ...p.split('/'))).find(p => p && fs.existsSync(p)) || null;
+
 // ---------- Einstellungen ----------
-const oeffentlich = () => ({ ...Object.fromEntries(['sprache', 'modus', 'onlydelOk', 'browserGefragt', 'ctx', 'tiefTrim', 'waMeldung', 'zuletzt', 'meldungen', 'aussehen', 'schrift', 'sendenMit', 'claudeMd', 'regeln', 'suche'].map(k => [k, einst[k]])), denken: A.level(einst.denken), mail: einst.mail.map(({ id, adresse, server }) => ({ id, adresse, server })) });
+const oeffentlich = () => ({ ...Object.fromEntries(['sprache', 'modus', 'onlydelOk', 'browserGefragt', 'ctx', 'tiefTrim', 'waMeldung', 'zuletzt', 'meldungen', 'aussehen', 'schrift', 'sendenMit', 'claudeMd', 'regeln', 'suche', 'computer', 'computerVerkleinern'].map(k => [k, einst[k]])), computerDa: process.platform === 'win32', denken: A.level(einst.denken), modelle: anbieter.alle(), standardModell: anbieter.standard(), mail: einst.mail.map(({ id, adresse, server }) => ({ id, adresse, server })) });
 const CLAUDE = path.join(os.homedir(), '.claude', 'CLAUDE.md');
 const suchArten = () => Object.entries(suche.ARTEN).map(([id, a]) => ({ id, name: a.name, info: a.info, schluessel: !!a.schluessel, frei: !!a.frei, feld: a.id, seite: a.seite, hat: tresor.hat('suche:' + id) }));
 // Was die Oberflaeche aendern darf, und in welcher Form
-const PRUEF = { modus: v => MODI.includes(v), denken: v => ['aus', 'low', 'medium', 'high', 'xhigh', 'max'].includes(v), ctx: v => ['128k', '256k'].includes(v), tiefTrim: v => typeof v === 'boolean', meldungen: v => typeof v === 'boolean', onlydelOk: v => typeof v === 'boolean', browserGefragt: v => v === true, claudeMd: v => typeof v === 'boolean', aussehen: v => ['system', 'dark', 'light'].includes(v), schrift: v => v >= 80 && v <= 175, sendenMit: v => ['enter', 'strg'].includes(v), waMeldung: v => ['weg', 'aus'].includes(v),
+const PRUEF = { computer: v => typeof v === 'boolean', computerVerkleinern: v => typeof v === 'boolean', standardModell: v => anbieter.gueltig(v), modus: v => MODI.includes(v), denken: v => ['aus', 'low', 'medium', 'high', 'xhigh', 'max'].includes(v), ctx: v => S.kontextOk(v), tiefTrim: v => typeof v === 'boolean', meldungen: v => typeof v === 'boolean', onlydelOk: v => typeof v === 'boolean', browserGefragt: v => v === true, claudeMd: v => typeof v === 'boolean', aussehen: v => ['system', 'dark', 'light'].includes(v), schrift: v => v >= 80 && v <= 175, sendenMit: v => ['enter', 'strg'].includes(v), waMeldung: v => ['weg', 'aus'].includes(v),
   regeln: v => Array.isArray(v) && v.length <= 200 && v.every(r => ['erlauben', 'verbieten'].includes(r.art) && ['befehl', 'seite'].includes(r.ziel) && typeof r.muster === 'string' && r.muster.trim() && r.muster.length < 300) };
 async function groesse(d) { let n = 0; for (const e of await fs.promises.readdir(d, { withFileTypes: true, recursive: true }).catch(() => [])) if (e.isFile()) n += (await fs.promises.stat(path.join(e.parentPath, e.name)).catch(() => ({ size: 0 }))).size; return n; }
 const sicher = async (message, detail, ja) => (await dialog.showMessageBox(fenster, { type: 'warning', message, detail, buttons: [ja, tx('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true })).response === 0;
@@ -233,6 +286,24 @@ Object.assign(rufe, {
     return { einst: oeffentlich(), eigen: S.eigenerPc, modell: S.ort()?.modell || '', version: U.version, update: rufe.update(), acode: fs.existsSync(ACODE) ? fs.readFileSync(ACODE, 'utf8') : '', projekt: p, projektRegeln: p ? projektRegeln(p).map(({ name, pfad }) => ({ name, pfad })) : [], claudeMd: fs.existsSync(CLAUDE) ? CLAUDE : '',
       skills: skills.alle(p), mcp: mcp.liste(), vorschlaege: mcp.VORSCHLAEGE, suche: suchArten(), daten: { pfad: DATEN, chats: A.liste().length, groesse: (await Promise.all([CHATS, BILDER, SICHERUNG, ANHAENGE].map(groesse))).reduce((a, b) => a + b, 0) } };
   },
+  // Modelle: Strata plus eigene Server. Schluessel gehen nur hinein, nie heraus.
+  // Eingebauter Browser: wo rechts Platz ist, und was der Nutzer in Tab-Leiste und Adresszeile tut
+  innenPlatz: f => IB.platz(f && ['x', 'y', 'w', 'h'].every(k => Number.isFinite(f[k])) ? f : null),
+  innen: (art, d) => IB.nutzer(String(art), d || {}),
+  innenAuf: () => IB.anzeigen(),
+  modellVorlagen: () => anbieter.VORLAGEN,
+  modellSpeichern: w => { const id = anbieter.speichern(w || {}); return { id, einst: oeffentlich() }; },
+  modellEntfernen: async id => {
+    const a = anbieter.finde(String(id)); if (!a) return oeffentlich();
+    if (!await sicher(tx`${a.name} entfernen?`, tx('Gespräche mit diesem Modell rechnen danach wieder mit Qwen auf diesem PC. Der Schlüssel wird gelöscht.'), tx('Entfernen'))) return null;
+    anbieter.entfernen(a.id); return oeffentlich();
+  },
+  modellAbrufen: w => anbieter.abrufen(w || {}),
+  // Erweiterte Einstellungen: gelten ab dem naechsten Laden des Modells
+  erweitert: () => ({ werte: S.erweitert(), standard: S.standardErweitert(), engine: S.engineInfo(), quants: S.MODELLE, eigen: S.eigenerPc }),
+  erweitertSetzen: w => { einst.erweitert = S.erweitertPruefen(w || {}); einstSpeichern(); return S.erweitert(); },
+  erweitertZuruecksetzen: () => { delete einst.erweitert; einstSpeichern(); return S.erweitert(); },
+  serverNeustart: async () => { if (A.laufende().length) throw new Error(tx('Erst wenn keine Antwort mehr läuft.')); if (server.an || server.startet) await serverStoppen(); serverStarten({ ctx: einst.ctx, tief: einst.tiefTrim }); },
   einstSetzen: w => {
     for (const [k, v] of Object.entries(w)) if (Object.hasOwn(PRUEF, k) && PRUEF[k](v)) einst[k] = v;
     if (Object.hasOwn(suche.ARTEN, w.sucheArt || '')) einst.suche = { ...einst.suche, art: w.sucheArt, id: einst.suche.werte?.[w.sucheArt] || '' };
@@ -290,7 +361,7 @@ app.on('second-instance', fensterAuf);
 app.on('window-all-closed', () => {});                        // im Tray weiterlaufen
 app.on('before-quit', () => { beenden = true; });
 let aufgeraeumt = false;
-app.on('will-quit', e => { if (aufgeraeumt) return; e.preventDefault(); aufgeraeumt = true; A.laufende().forEach(l => A.stoppen(l.chat.id)); einstSpeichern(); setTimeout(async () => {
+app.on('will-quit', e => { if (aufgeraeumt) return; e.preventDefault(); aufgeraeumt = true; A.laufende().forEach(l => A.stoppen(l.chat.id)); C.beenden(); einstSpeichern(); setTimeout(async () => {
   await Promise.race([Promise.all([hintergrundBeenden(), mcp.alleTrennen()]).catch(() => {}), new Promise(r => setTimeout(r, 6000))]);
   if (S.lage.gestartet) await S.stoppen().catch(() => {});       // was die App gestartet hat, beendet sie auch
   if (neustart || GEPACKT) await U.einspielen(neustart).catch(() => {});

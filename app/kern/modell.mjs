@@ -3,8 +3,10 @@ import { tx } from './sprache.mjs';
 import fs from 'node:fs';
 import { QWEN } from './konfig.mjs';
 import { LEVEL, ANTWORT, level } from './denken.mjs';
+import * as F from './fremd.mjs';
 
-export class ServerWeg extends Error {}
+// Eine Klasse fuer beide Wege, damit der Agent "Server weg" immer gleich erkennt
+export const ServerWeg = F.ServerWeg;
 
 function bildBlock(b) {
   const daten = fs.existsSync(b.datei) ? fs.readFileSync(b.datei).toString('base64') : null;
@@ -29,7 +31,12 @@ export async function gesundheit(ms = 2500) {
 // Wichtig fuer Tempo: das Wort der Denkstufe und "tools" muessen in einem Gespraech immer gleich bleiben. Ein Wechsel aendert den Anfang
 // des Prompts, dann liest der Server das ganze Gespraech neu ein (gemessen 8 s bei 13.700 Tokens statt 0,2 s).
 // frei = so viele Tokens passen noch ins Gespraech; Denken und Antwort werden darauf begrenzt.
-export async function anfrage({ system, tools, messages, denken, maxTokens, frei = Infinity, signal, zusatz = {} }, melden = () => {}) {
+// ziel gesetzt: ein anderer Server als Strata (kern/anbieter.mjs), dann uebernimmt fremd.mjs
+export async function anfrage({ ziel, ...o }, melden = () => {}) {
+  if (ziel) return F.anfrage(ziel, o, melden);
+  return strata(o, melden);
+}
+async function strata({ system, tools, messages, denken, maxTokens, frei = Infinity, signal, zusatz = {} }, melden) {
   const l = LEVEL[level(denken)];
   maxTokens = Math.max(1000, Math.min(maxTokens || l.budget + ANTWORT, frei));
   const budget = Math.max(200, Math.min(l.budget, maxTokens - 4000));

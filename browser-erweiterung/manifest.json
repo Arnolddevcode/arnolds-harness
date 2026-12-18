@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Arnolds Harness",
-  "version": "1.1",
+  "version": "1.2",
   "description": "__MSG_beschreibung__",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAk9XNPY6hRebPHDUsdoo3prInTVyucmNH6T2lmY+0dEr7d77nx+9BFdfLKM3QkhPpcUuWqoIPu8bVBS4jiqQcm2ErD/XloBsP+5KcViFGs0mh1MHi59mwRZJTMmvJcyl2PGO2joiIWQeMuhn/1vWKBO1LGJWxQZZCUhyqqBf6L/26m/+T6NaZSHq3s09dBycVjirxC4tm6Qy6ZZQBjRKVK7eDeXrOxsiapmPeXALaeSh14d4vRkBCYRIsPu7gMaqHn5B/a49DXd75sWXtMD1RWVFnTb+NXIxqjmjTNGwAMvfyAa677ZT0yuVFs1RyfD4RbSndFqUiR83sL8hBbJKAZwIDAQAB",
   "minimum_chrome_version": "120",
@@ -23,5 +23,9 @@
   "icons": {
     "128": "icon.png"
   },
-  "default_locale": "en"
+  "default_locale": "en",
+  "options_ui": {
+    "page": "optionen.html",
+    "open_in_tab": false
+  }
 }

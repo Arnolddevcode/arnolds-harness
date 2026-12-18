@@ -1,7 +1,7 @@
 {
   "name": "qwen-lokal",
   "productName": "Arnolds Harness",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "description": "AI agent that runs entirely on your own PC",
   "author": "Arnolddev",
   "repository": "github:Arnolddevcode/arnolds-harness",
@@ -11,8 +11,8 @@
   "main": "main.mjs",
   "scripts": {
     "start": "node marke.mjs && electron .",
-    "test": "node test/bausteine.test.mjs && node test/hardware.test.mjs && node test/update.test.mjs && node test/sprache.test.mjs",
-    "setup": "electron-builder --win"
+    "test": "node test/bausteine.test.mjs && node test/hardware.test.mjs && node test/update.test.mjs && node test/erweitert.test.mjs && node test/sprache.test.mjs",
+    "setup": "node ../hand/bauen.mjs dist/hand.exe && node ../browser-erweiterung/firefox.mjs && electron-builder --win"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -60,6 +60,17 @@
       {
         "from": "../browser-erweiterung",
         "to": "browser-erweiterung"
+      },
+      {
+        "from": "../browser-erweiterung-firefox",
+        "to": "browser-erweiterung-firefox"
+      },
+      {
+        "from": "../hand/dist",
+        "to": "hand",
+        "filter": [
+          "hand.exe"
+        ]
       },
       {
         "from": "../update/repo/LICENSE",

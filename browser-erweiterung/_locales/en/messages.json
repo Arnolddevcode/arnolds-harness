@@ -1,8 +1,23 @@
 {
   "beschreibung": {
-    "message": "Connects Edge with the app Arnolds Harness on this PC. Clicking the icon shares the current tab."
+    "message": "Connects your browser with the Arnolds Harness app on this PC. Clicking the icon shares the current tab."
   },
   "freigeben": {
     "message": "Share this tab with Arnolds Harness"
+  },
+  "code": {
+    "message": "Pairing code from the app"
+  },
+  "codeHilfe": {
+    "message": "Only Firefox needs it: in Arnolds Harness under Settings, Browser and phone, Connect browser, Firefox."
+  },
+  "speichern": {
+    "message": "Save"
+  },
+  "verbunden": {
+    "message": "Connected to Arnolds Harness."
+  },
+  "getrennt": {
+    "message": "Not connected. Is the app running? Is the code right?"
   }
 }

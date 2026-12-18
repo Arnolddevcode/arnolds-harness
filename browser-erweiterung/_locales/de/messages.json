@@ -1,8 +1,23 @@
 {
   "beschreibung": {
-    "message": "Verbindet dein Edge mit der App Arnolds Harness auf diesem PC. Klick auf das Symbol gibt den aktuellen Tab frei."
+    "message": "Verbindet deinen Browser mit der App Arnolds Harness auf diesem PC. Klick auf das Symbol gibt den aktuellen Tab frei."
   },
   "freigeben": {
     "message": "Diesen Tab für Arnolds Harness freigeben"
+  },
+  "code": {
+    "message": "Kopplungscode aus der App"
+  },
+  "codeHilfe": {
+    "message": "Nur Firefox braucht ihn: In Arnolds Harness unter Einstellungen, Browser und Handy, Browser verbinden, Firefox."
+  },
+  "speichern": {
+    "message": "Speichern"
+  },
+  "verbunden": {
+    "message": "Verbunden mit Arnolds Harness."
+  },
+  "getrennt": {
+    "message": "Nicht verbunden. Läuft die App? Stimmt der Code?"
   }
 }

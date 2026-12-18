@@ -3,17 +3,43 @@ import { tx, englisch } from './sprache.mjs';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { APP_PORT, TOKEN } from './konfig.mjs';
+import { APP_PORT, TOKEN, einst, einstSpeichern } from './konfig.mjs';
 
 // Feste Kennung der Erweiterung (ergibt sich aus "key" in ..\browser-erweiterung\manifest.json).
 // Webseiten koennen diese Herkunft nicht vortaeuschen, darum ist sie die Zugangskontrolle.
 export const ERWEITERUNG = 'chrome-extension://loklfipjdpmfkkgjccaeaigodjfnpppf';
 let ws = null, nr = 0; const offen = new Map();
+// Firefox gibt jeder Installation eine zufaellige Herkunft (moz-extension://...). Dort weist sich die Erweiterung mit diesem Code aus,
+// den der Nutzer einmal aus der App in die Optionen der Erweiterung kopiert. Webseiten kennen ihn nicht.
+export function kopplungscode(neu) {
+  if (neu || !/^[A-Z2-9]{10}$/.test(einst.kopplung || '')) { const z = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; einst.kopplung = Array.from(crypto.randomBytes(10), b => z[b % z.length]).join(''); einstSpeichern(); }
+  return einst.kopplung;
+}
+function erlaubt(req) {
+  let u; try { u = new URL(req.url, 'http://127.0.0.1'); } catch { return false; }
+  if (u.pathname !== '/erweiterung') return false;
+  if (req.headers.origin === ERWEITERUNG) return true;
+  if (!/^moz-extension:\/\/[0-9a-f-]{36}$/i.test(req.headers.origin || '')) return false;
+  const a = Buffer.from(u.searchParams.get('code') || ''), b = Buffer.from(kopplungscode());
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 export const browser = {
   get verbunden() { return !!ws; },
   geaendert: () => {},
-  rufen(art, daten = {}, ms = 15000) {
-    if (!ws) return Promise.reject(new Error(tx('Die Browser-Erweiterung ist nicht verbunden. Der Nutzer muss Edge oeffnen und die Erweiterung "Arnolds Harness" einschalten. Fuer reines Lesen geht WebFetch.')));
+  innen: null,                                                // der eingebaute Browser (kern/innenbrowser.mjs), setzt main.mjs
+  // wo: 'innen' (Standard, Browser rechts in der App) oder 'extern' (Edge/Chrome/Firefox des Nutzers ueber die Erweiterung)
+  async rufen(art, daten = {}, ms = 15000) {
+    const wo = daten.wo === 'extern' || !this.innen ? 'extern' : 'innen';
+    if (art === 'tabs') {
+      const innen = this.innen ? (await this.innen.rufen('tabs')).map(x => ({ ...x, wo: 'innen' })) : [];
+      const extern = ws ? (await this.extern('tabs', {}, ms).catch(() => [])).map(x => ({ ...x, wo: 'extern' })) : [];
+      return [...innen, ...extern];
+    }
+    if (wo === 'innen') { const r = await this.innen.rufen(art, daten, ms).catch(e => { throw new Error(uebersetzt(e.message)); }); return r && typeof r === 'object' && !Array.isArray(r) ? { ...(r.text && englisch() ? { ...r, text: elemente(r.text) } : r), wo } : r; }
+    const r = await this.extern(art, daten, ms); return r && typeof r === 'object' && !Array.isArray(r) ? { ...r, wo } : r;
+  },
+  extern(art, daten = {}, ms = 15000) {
+    if (!ws) return Promise.reject(new Error(tx('Die Browser-Erweiterung ist nicht verbunden (wo=extern geht nur damit). Nimm den eingebauten Browser: wo weglassen. Fuer reines Lesen geht auch WebFetch.')));
     return new Promise((res, rej) => {
       const id = ++nr, uhr = setTimeout(() => { offen.delete(id); rej(new Error(tx('Der Browser antwortet nicht.'))); }, ms);
       offen.set(id, { res, rej, uhr }); ws.send(JSON.stringify({ ...daten, id, art }));
@@ -53,7 +79,7 @@ export function schnittstelle(rufe) {
   });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 30e6 });
   srv.on('upgrade', (req, sock, kopf) => {
-    if (req.headers.origin !== ERWEITERUNG || req.url !== '/erweiterung') return sock.destroy();
+    if (!erlaubt(req)) return sock.destroy();
     wss.handleUpgrade(req, sock, kopf, s => {
       const alt = ws; ws = s; alt?.close(); browser.geaendert();
       const puls = setInterval(() => { if (s.readyState === 1) s.send('{"art":"puls"}'); }, 20000);   // haelt die Erweiterung wach

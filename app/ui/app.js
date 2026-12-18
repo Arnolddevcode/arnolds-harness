@@ -2,6 +2,7 @@ import { tx, LOKAL, SPRACHE } from './sprache.js';
 import { markdown, esc } from './markdown.js';
 import { Takt } from './takt.js';
 import * as E from './einstellungen.js';
+import * as B from './browser.js';
 
 const $ = q => document.querySelector(q), ruf = window.qwen.ruf;
 const el = (tag, klasse = '', html = '') => { const e = document.createElement(tag); if (klasse) e.className = klasse; if (html) e.innerHTML = html; return e; };
@@ -51,6 +52,11 @@ function listeZeigen() {
     }
   }
 }
+// PC-Steuerung: ein/aus direkt in der Seitenleiste
+function computerZeigen() {
+  const b = $('[data-v=computer]'), an = einst.computer !== false; b.hidden = !einst.computerDa;
+  b.classList.toggle('an', an); b.ariaChecked = an; b.querySelector('em').textContent = an ? tx('an') : tx('aus');
+}
 function verbZeigen(v) {
   verb = v; const s = v.server;
   const setz = (k, an, text, startet) => { const b = $(`[data-v=${k}]`); b.classList.toggle('an', an); b.classList.toggle('startet', !!startet); b.querySelector('em').textContent = text; };
@@ -75,6 +81,7 @@ const host = u => { try { return new URL(u).hostname; } catch { return u; } };
 const WAS = {
   Read: i => [tx('Liest'), i.file_path], Write: i => [tx('Schreibt'), i.file_path], Edit: i => [tx('Ändert'), i.file_path], Glob: i => [tx('Sucht Dateien'), i.pattern], Grep: i => [tx('Durchsucht'), i.pattern],
   PowerShell: i => [i.hintergrund ? tx('Startet im Hintergrund') : tx('Führt aus'), i.command], Process: i => [i.aktion === 'beenden' ? tx('Beendet') : tx('Schaut nach'), i.id], TodoWrite: () => [tx('Aktualisiert den Plan'), ''], AskUser: i => [tx('Fragt dich'), i.frage],
+  Computer: i => { const a = i.aktion, p = i.x != null ? ` ${i.x},${i.y}` : ''; return a === 'bild' ? [tx('Schaut auf den Bildschirm'), ''] : a === 'zoom' ? [tx('Schaut genauer hin'), ''] : a === 'tippen' ? [tx('Tippt'), String(i.text || '').slice(0, 60)] : a === 'taste' ? [tx('Drückt'), i.taste] : a === 'schritte' ? [tx('Bedient den PC'), tx`${(i.schritte || []).length} Schritte`] : a === 'fenster' ? [tx('Listet Fenster'), ''] : a === 'elemente' ? [tx('Liest die Bedienelemente'), i.titel || ''] : a === 'fokus' ? [tx('Holt Fenster nach vorne'), i.titel] : [tx('Klickt am PC'), a + p]; },
   WebSearch: i => [tx('Sucht im Web'), i.query], WebFetch: i => [tx('Liest Seite'), host(i.url)], BrowserOpen: i => [tx('Öffnet im Browser'), i.url], BrowserTabs: () => [tx('Listet Tabs'), ''], BrowserRead: i => [tx('Liest im Browser'), i.suche || ''], BrowserClick: i => [tx('Klickt'), `[${i.element ?? ''}]`], BrowserType: i => [tx('Tippt'), i.text], BrowserScroll: i => [tx('Scrollt'), i.richtung], BrowserScreenshot: () => [tx('Sieht sich die Seite an'), ''], BrowserClose: () => [tx('Schließt Tab'), ''],
   Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageCrop: () => [tx('Sieht sich Details an'), ''],
   ToolSearch: i => [tx('Sucht Werkzeug'), i.suche], Skill: i => [tx('Nutzt Skill'), i.name], SkillSearch: i => [tx('Sucht Skills'), i.suche], SkillInstall: i => [tx('Installiert Skill'), i.quelle], SkillCreate: i => [tx('Legt Skill an'), i.name], McpSearch: i => [tx('Sucht Plugins'), i.suche], McpAdd: i => [tx('Richtet Plugin ein'), i.name], Notizen: () => [SPRACHE === 'en' ? 'Notes' : 'Notizen', '']
@@ -199,13 +206,15 @@ function startZeigen() {
   for (const i of ideen) { const b = el('button'); b.textContent = i.trim() + (i.endsWith(' ') ? ' …' : ''); b.onclick = () => { $('#text').value = i; hoehe(); $('#text').focus(); }; w.append(b); }
   s.append(h, p, w); $('#inhalt').append(s); standZeigen('ruhe');
 }
-const maxKontext = () => verb.server?.kontext || chat?.maxKontext || 262144, grenze = () => Math.min(chat?.grenze || Infinity, maxKontext() * 0.8);
+const fremdesModell = () => { const m = chat?.modell || einst.standardModell; return m && m !== 'strata' ? (einst.modelle || []).find(x => x.id === m) || null : null; };
+const maxKontext = () => fremdesModell() ? chat?.maxKontext || fremdesModell().kontext : verb.server?.kontext || chat?.maxKontext || 262144, grenze = () => Math.min(chat?.grenze || Infinity, maxKontext() * 0.8);
 function kopfZeigen() {
   $('#titel').textContent = chat?.titel || tx('Neues Gespräch'); const t = chat?.tokens || 0, max = maxKontext(), gr = grenze(), k = $('#kontext');
   k.querySelector('.voll').style.strokeDasharray = `${t ? Math.max(2, Math.min(100, 100 * t / max)) : 0} 100`; k.querySelector('.strich').style.rotate = 360 * gr / max + 'deg'; k.classList.toggle('knapp', t > gr * 0.85);
   k.title = k.ariaLabel = tx`Kontext zu ${Math.round(100 * t / max)} % voll`;
   const o = $('#ordner'); o.textContent = chat?.projekt ? name(chat.ordner) : tx('Ohne Projekt'); o.title = chat?.ordner || tx('Projektordner wählen');
   const i = Math.max(0, STUFEN.findIndex(s => s[0] === (chat?.modus || einst.modus))); $('#stufe span').textContent = STUFEN[i][1]; $('#stufe').dataset.n = i + 1; $('#stufe').querySelectorAll('i').forEach((x, n) => x.classList.toggle('an', n <= i));
+  const f = fremdesModell(); $('#modell').textContent = f ? f.name : 'Qwen4'; $('#modell').classList.toggle('cloud', !!f?.cloud); $('#modell').title = f ? `${f.modell}${f.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}` : tx('Qwen4 35B auf diesem PC');
   const u = chat?.ultra; $('#denken').textContent = u ? `${denkLevel()[1]} + Ultracode` : tx`Denken: ${denkLevel()[1]}`; $('#denken').classList.toggle('ultra', !!u);
 }
 function planZeigen(frisch) {
@@ -341,8 +350,15 @@ function menue(knopf, punkte, kopf) {
   m.hidden = false; const r = knopf.getBoundingClientRect(), h = m.offsetHeight; m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 12) + 'px'; m.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + 'px'; (m.querySelector('button.an') || m.querySelector('button'))?.focus();
 }
 addEventListener('pointerdown', e => { if (!e.target.closest('#menue')) $('#menue').hidden = true; });
-async function aendern(w) { if (w.modus === 'onlydel' && (chat?.modus || einst.modus) !== 'onlydel' && !await onlydelWarnung()) return; if (!chat) { chat = await ruf('neu', {}); chats = await ruf('liste'); listeZeigen(); } const r = await ruf('setzen', chat.id, w); Object.assign(chat, { modus: r.modus, denken: r.denken, ultra: r.ultra, grenze: r.grenze, titel: r.titel }); Object.assign(einst, { modus: r.modus, denken: r.denken }); kopfZeigen(); }
+async function aendern(w) { if (w.modus === 'onlydel' && (chat?.modus || einst.modus) !== 'onlydel' && !await onlydelWarnung()) return; if (!chat) { chat = await ruf('neu', {}); chats = await ruf('liste'); listeZeigen(); } const r = await ruf('setzen', chat.id, w); Object.assign(chat, { modus: r.modus, denken: r.denken, ultra: r.ultra, grenze: r.grenze, titel: r.titel, modell: r.modell, maxKontext: r.maxKontext }); Object.assign(einst, { modus: r.modus, denken: r.denken, ...(w.modell ? { standardModell: r.modell } : {}) }); kopfZeigen(); }
 $('#stufe').onclick = e => { const j = chat?.modus || einst.modus; menue(e.currentTarget, STUFEN.map(([id, t, k]) => ({ text: t, klein: k + (id === 'onlydel' ? ' ' + ZUSATZ : ''), an: id === j, tun: () => aendern({ modus: id }) }))); };
+$('#modell').onclick = e => {
+  const jetzt = chat?.modell || einst.standardModell || 'strata', laeuft = arbeitet();
+  const punkt = (id, text, klein) => ({ text, klein: laeuft ? tx('Wechsel geht, sobald die Antwort fertig ist.') : klein, an: id === jetzt, tun: () => { if (!laeuft) aendern({ modell: id }); } });
+  menue(e.currentTarget, [punkt('strata', 'Qwen4 35B', tx('Lokal auf diesem PC (Strata). Nichts verlässt den PC.')),
+    ...(einst.modelle || []).map(m => punkt(m.id, m.name, `${m.modell}, ${zahl(m.kontext)} Tokens${m.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}`)), null,
+    { text: tx('Modelle verwalten …'), tun: () => E.auf('modell') }]);
+};
 $('#denken').onclick = e => {
   const j = denkLevel(), t = chat?.tokens || 0, u = chat?.ultra;
   // Gemessen liest der Server rund 1.700 Tokens je Sekunde
@@ -426,18 +442,37 @@ function updateZeigen(u) { const b = $('#update'); b.hidden = u.art !== 'bereit'
 window.qwen.bei('update', updateZeigen); ruf('update').then(u => { if (u.art === 'bereit') updateZeigen(u); });
 $('#verbindungen').onclick = e => {
   const v = e.target.closest('button')?.dataset.v;
+  if (v === 'computer') { ruf('einstSetzen', { computer: einst.computer === false }).then(e => { Object.assign(einst, e); computerZeigen(); }); return; }
   if (v === 'einstellungen') E.auf(); if (v === 'plugins') E.auf('plugins'); if (v === 'browser') browserDialog(); if (v === 'whatsapp') waDialog();
   if (v === 'server') { if (verb.server.an) { const l = verb.server.lage || {}, k = el('div', 'kontext'), x = el('dl'); for (const [a, b] of [[tx('Kontext'), `${Math.round(verb.server.kontext / 1024)}K`], l.tps ? [tx('Letzte Antwort'), `${Math.round(l.tps)} tok/s`] : null, l.resident ? [tx('Modell im RAM'), `${l.resident.toLocaleString(LOKAL)} GB`] : null].filter(Boolean)) { const t = el('dt'), w = el('dd'); t.textContent = a; w.textContent = b; x.append(t, w); } k.append(x); menue(e.target.closest('button'), [{ text: tx('Modell entladen'), klein: tx('Gibt RAM und Grafikspeicher frei.'), tun: () => ruf('serverStopp') }], k); } else serverDialog(); }
 };
 function browserDialog() {
-  if (verb.browser) return dialog('browser', tx('<h2>Edge ist verbunden</h2><p>Das Modell öffnet Seiten in einem eigenen Fenster. Auf deine anderen Tabs hat es keinen Zugriff, bis du in so einem Tab auf das Symbol von Arnolds Harness klickst. Nochmal klicken nimmt den Zugriff wieder weg.</p><div class="knoepfe"><button class="knopf haupt" data-zu>Schließen</button></div>'));
-  const d = dialog('browser', tx(`<h2>Browser verbinden</h2><p>Mit der Erweiterung für Microsoft Edge öffnet und bedient das Modell Webseiten. Edge lässt nur dich sie einschalten. Darum drei kurze Schritte, einmalig:</p>
-    <ol class="wegweiser"><li><span>Öffne Edge, drück in der Adresszeile <b>Strg + V</b> und <b>Enter</b>.</span><button class="knopf haupt" data-edge>Edge öffnen</button></li>
-    <li><span>Schalte dort links den <b>Entwicklermodus</b> ein und lass ihn an.</span></li>
-    <li><span>Klick auf <b>Entpackte laden</b>, drück im Fenster <b>Strg + V</b> und wähle den Ordner aus.</span><button class="knopf" data-ordner>Ordner kopieren</button></li></ol>
-    <p class="klein" role="status">Wartet auf Edge. Sobald es verbunden ist, steht es hier.</p><div class="knoepfe"><button class="knopf" data-zu>Später</button></div>`));
-  const k = (q, was, danach) => { const b = d.querySelector(q), alt = b.textContent; b.onclick = async () => { try { await ruf(was); b.textContent = danach; setTimeout(() => { b.textContent = alt; }, 5000); } catch (e) { d.querySelector('.klein').textContent = String(e.message).replace(/^.*Error: /, ''); } }; };
-  k('[data-edge]', 'edgeOeffnen', tx('Adresse kopiert')); k('[data-ordner]', 'erweiterungOrdner', tx('Ordner kopiert'));
+  if (verb.browser) return dialog('browser', tx('<h2>Dein Browser ist verbunden</h2><p>Sag dem Modell „nimm meinen Browser“, dann öffnet es Seiten dort in einem eigenen Fenster, mit deinen Anmeldungen. Auf deine anderen Tabs hat es keinen Zugriff, bis du in so einem Tab auf das Symbol von Arnolds Harness klickst. Nochmal klicken nimmt den Zugriff wieder weg. Das Modell bleibt beim zuletzt benutzten Browser, am Anfang ist es der Browser rechts in der App.</p><div class="knoepfe"><button class="knopf haupt" data-zu>Schließen</button></div>'));
+  const NAMEN = [['edge', 'Edge'], ['chrome', 'Chrome'], ['brave', 'Brave'], ['opera', 'Opera'], ['vivaldi', 'Vivaldi'], ['firefox', 'Firefox']];
+  const d = dialog('browser', tx('<h2>Deinen Browser verbinden</h2><p>Nötig ist das nur, wenn das Modell Seiten mit deinen eigenen Anmeldungen bedienen soll. Für alles andere gibt es den Browser rechts in der App (Strg+B).</p>') + '<div class="browserwahl" role="radiogroup"></div><ol class="wegweiser"></ol>' + tx('<p class="klein" role="status">Wartet auf die Erweiterung. Sobald sie verbunden ist, steht es hier.</p><div class="knoepfe"><button class="knopf" data-zu>Später</button></div>'));
+  const wahl = d.querySelector('.browserwahl'), weg = d.querySelector('.wegweiser'), status = d.querySelector('.klein');
+  const knopf = (text, was, arg, danach, haupt) => { const b = el('button', 'knopf' + (haupt ? ' haupt' : '')); b.textContent = text; b.onclick = async () => { try { const r = await ruf(was, arg); if (typeof r === 'string') { schritt.code.textContent = r; } b.textContent = danach; setTimeout(() => { b.textContent = text; }, 5000); } catch (e) { status.textContent = String(e.message).replace(/^.*Error: /, ''); } }; return b; };
+  const schritt = {}, zeile = (html, ...k) => { const li = el('li'), s = el('span'); s.innerHTML = html; li.append(s, ...k.filter(Boolean)); weg.append(li); return li; };
+  const zeigen = async art => {
+    wahl.querySelectorAll('button').forEach(b => { b.classList.toggle('an', b.dataset.b === art); b.ariaChecked = b.dataset.b === art; }); weg.textContent = ''; localStorage.browserWahl = art;
+    const name = NAMEN.find(n => n[0] === art)[1];
+    if (art === 'firefox') {
+      zeile(tx('Öffne Firefox, drück in der Adresszeile <b>Strg + V</b> und <b>Enter</b>.'), knopf(tx('Firefox öffnen'), 'browserOeffnen', 'firefox', tx('Adresse kopiert'), true));
+      zeile(tx('Klick auf <b>Temporäres Add-on laden</b>, drück im Fenster <b>Strg + V</b> und öffne die Datei.'), knopf(tx('Pfad kopieren'), 'erweiterungOrdner', 'firefox', tx('Pfad kopiert')));
+      const c = el('code', 'kopplung'); schritt.code = c; c.textContent = await ruf('kopplungscode');
+      zeile(tx('Öffne bei der Erweiterung <b>Einstellungen</b> und trag diesen Code ein:'), c, knopf(tx('Code kopieren'), 'kopieren', c.textContent, tx('Kopiert')));
+      zeile(tx('In <b>about:addons</b> bei Arnolds Harness unter <b>Berechtigungen</b> „Auf Ihre Daten für alle Websites zugreifen“ einschalten.'));
+      const p = el('p', 'klein'); p.textContent = tx('Firefox vergisst temporäre Add-ons beim Beenden. Dauerhaft geht es erst, wenn die Erweiterung von Mozilla signiert ist.'); weg.append(p);
+    } else {
+      zeile(tx`Öffne ${name}, drück in der Adresszeile <b>Strg + V</b> und <b>Enter</b>.`, knopf(tx`${name} öffnen`, 'browserOeffnen', art, tx('Adresse kopiert'), true));
+      zeile(tx('Schalte dort den <b>Entwicklermodus</b> ein und lass ihn an.'));
+      zeile(tx('Klick auf <b>Entpackte Erweiterung laden</b>, drück im Fenster <b>Strg + V</b> und wähle den Ordner aus.'), knopf(tx('Ordner kopieren'), 'erweiterungOrdner', art, tx('Ordner kopiert')));
+    }
+  };
+  ruf('browserDa').then(da => {
+    for (const [a, n] of NAMEN) { const b = el('button', 'knopf'); b.dataset.b = a; b.role = 'radio'; b.textContent = n + (da[a] ? '' : ' ·'); if (!da[a]) b.title = tx('Auf diesem PC nicht gefunden'); b.onclick = () => zeigen(a); wahl.append(b); }
+    zeigen(localStorage.browserWahl && da[localStorage.browserWahl] ? localStorage.browserWahl : NAMEN.find(([a]) => da[a])?.[0] || 'edge');
+  });
 }
 // Beim ersten Einrichten: waehrend das Modell laedt, ist Zeit fuer den Browser
 function browserAnbieten() { if (eigenerPc || einst.browserGefragt || verb.browser) return false; einst.browserGefragt = true; ruf('einstSetzen', { browserGefragt: true }); browserDialog(); return true; }
@@ -463,6 +498,7 @@ addEventListener('keydown', e => {
   else if (e.ctrlKey && e.key.toLowerCase() === 'o') { e.preventDefault(); waehlen(); }
   else if (e.key === 'Tab' && e.shiftKey && !$('#dialog').open) { e.preventDefault(); const i = STUFEN.findIndex(s => s[0] === (chat?.modus || einst.modus)); aendern({ modus: STUFEN[(i + 1) % 4][0] }); }
   else if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); neu(); }
+  else if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); B.umschalten(); }
   else if (e.ctrlKey && e.key === 'Enter' && offeneFrage?.typ === 'freigabe') { e.preventDefault(); offeneFrage.antworten({ ja: true }); }
   else if (/^[1-5]$/.test(e.key) && offeneFrage?.optionen?.[e.key - 1] && !$('#text').value) { e.preventDefault(); const o = offeneFrage.optionen[e.key - 1]; ruf('antworten', chat.id, offeneFrage.id, { ja: true, text: o }); }
   else if (e.key === 'Escape' && !$('#dialog').open) { if (!$('#lupe').hidden) $('#lupe').hidden = true; else if (!$('#menue').hidden) $('#menue').hidden = true; else if (offeneFrage?.typ === 'freigabe') offeneFrage.antworten({ ja: false }); else if (arbeitet()) ruf('stoppen', chat.id); }
@@ -471,8 +507,9 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-kopi
 const hell = matchMedia('(prefers-color-scheme: light)'), thema = () => ruf('thema', hell.matches ? '#486168' : '#93aaad'); hell.onchange = () => { thema(); takt.farben(); };
 
 // ---------- Anfang ----------
-const a = await ruf('anfang'); chats = a.chats; einst = a.einst; eigenerPc = a.eigen; thema(); verbZeigen(a.verbindungen); listeZeigen();
-E.bereit({ einst, eigen: eigenerPc, STUFEN, LEVEL, dialog, serverDialog, einrichten, browserDialog, waDialog, onlydelWarnung, verb: () => verb, chat: () => chat, vorgeben: fuegeEin, geaendert: kopfZeigen, listeNeu: async () => { chat = null; chats = await ruf('liste'); listeZeigen(); zeigen(); } });
+const a = await ruf('anfang'); chats = a.chats; einst = a.einst; eigenerPc = a.eigen; thema(); verbZeigen(a.verbindungen); computerZeigen(); listeZeigen();
+B.bereit({ zoom: () => (einst.schrift || 100) / 100 });
+E.bereit({ einst, eigen: eigenerPc, STUFEN, LEVEL, dialog, serverDialog, einrichten, browserDialog, waDialog, onlydelWarnung, verb: () => verb, chat: () => chat, vorgeben: fuegeEin, geaendert: () => { kopfZeigen(); computerZeigen(); }, listeNeu: async () => { chat = null; chats = await ruf('liste'); listeZeigen(); zeigen(); } });
 const letzter = localStorage.chat; if (letzter && chats.some(c => c.id === letzter)) await oeffnen(letzter); else zeigen();
 // Erster Start: zuerst die Sprache. Beide Sprachen in einem Dialog, weil noch keine gewaehlt ist
 if (!einst.sprache) await new Promise(res => {
@@ -480,5 +517,6 @@ if (!einst.sprache) await new Promise(res => {
   d.querySelectorAll('[data-l]').forEach(b => { b.onclick = async () => { d.querySelectorAll('button').forEach(x => { x.disabled = true; }); einst.sprache = b.dataset.l; if (await ruf('sprache', b.dataset.l) === 'gleich') d.close(); }; });
   d.querySelector(`[data-l=${SPRACHE}]`).classList.add('haupt'); d.querySelector(`[data-l=${SPRACHE}]`).focus(); d.addEventListener('close', res, { once: true });
 });
-if (!verb.server.an && !verb.server.startet) serverDialog();
+// Nur fragen, wenn das Gespraech (oder neue Gespraeche) wirklich Qwen auf diesem PC brauchen
+if (!verb.server.an && !verb.server.startet && !fremdesModell()) serverDialog();
 $('#text').focus(); hoehe();

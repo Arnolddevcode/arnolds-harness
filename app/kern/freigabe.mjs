@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { python } from './strata.mjs';
 import { SYSTEM, TMP, APP_PORT, einst, imOrdner } from './konfig.mjs';
 import * as mcp from './mcp.mjs';
+import { STEUERT } from './computer.mjs';
 
 // Das Python der Engine ist immer dabei, sobald ein Modell eingerichtet ist
 export const MODI = ['fragen', 'mittel', 'lauto', 'onlydel'];
@@ -77,6 +78,12 @@ export async function pruefen(chat, name, input, info = {}) {
     return ask(`${i.server}: ${wort}`, 'mcp:' + name);
   }
 
+  if (name === 'Computer') {
+    // Schauen ist frei. Steuern: in Onlydel frei (Wunsch des Nutzers), sonst einmal fragen und fuer dieses Gespraech merken
+    if (!STEUERT.has(input.aktion)) return { e: 'allow' };
+    if (modus === 'onlydel') return { e: 'allow' };
+    return ask(tx('Maus und Tastatur übernehmen. Das Modell kann dann alles bedienen, was du auch bedienen kannst. Mit Esc beendest du es jederzeit.'), 'computer');
+  }
   if (name === 'BrowserClick' || name === 'BrowserType') {
     // Kaufen, Senden, Loeschen usw. fragt in JEDER Stufe nach: das passiert in deinen angemeldeten Konten
     if (info.kritisch || KAUF.test(info.beschriftung || '')) return ask(tx`Das kann etwas auslösen, das sich nicht zurücknehmen lässt: „${(info.beschriftung || tx('Formular absenden')).slice(0, 80)}“ auf ${info.host}.`);

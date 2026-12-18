@@ -44,6 +44,27 @@ export function imOrdner(datei, ordner) {
   const a = path.resolve(datei).toLowerCase(), b = path.resolve(ordner).toLowerCase();
   return a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep);
 }
+// Der Datenordner der App ist fuer das Modell tabu (Token, Tresor, Gespraeche, Sicherungen, Einstellungen). Frei sind nur die Teile,
+// mit denen es arbeiten soll. Im Benchmark las das Modell sonst token.txt, weil der Pfad von Acode.md im Prompt steht.
+const FREI = ['Acode.md', 'ablage', 'bilder', 'anhaenge', 'skills'];
+export function gesperrt(datei) {
+  if (!imOrdner(datei, DATEN)) return false;
+  const teil = path.relative(path.resolve(DATEN), path.resolve(datei)).split(/[\\/]/)[0];
+  return !FREI.some(f => f.toLowerCase() === teil.toLowerCase());
+}
+// Erwaehnt ein Befehl den Datenordner, dann nur mit einem freien Teil dahinter
+export function befehlGesperrt(befehl) {
+  const d = path.resolve(DATEN).toLowerCase(), b = String(befehl).toLowerCase();
+  for (const form of new Set([d, d.replace(/\\/g, '/')])) {
+    let i = b.indexOf(form);
+    while (i >= 0) {
+      const rest = b.slice(i + form.length).replace(/^["']/, ''), naechster = /^[\\/]+([^\\/\s"';|&)]+)/.exec(rest)?.[1];
+      if (!naechster || !FREI.some(f => f.toLowerCase() === naechster)) return true;
+      i = b.indexOf(form, i + 1);
+    }
+  }
+  return false;
+}
 export function kuerzen(t, max = 30000) {
   if (t.length <= max) return t;
   const k = Math.floor(max * 0.7), e = max - k;

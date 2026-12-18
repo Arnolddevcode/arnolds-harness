@@ -1,13 +1,14 @@
 // Einstellungen: eigene Ansicht ueber dem Fenster. Aenderungen gelten sofort, es gibt keinen Speichern-Knopf (ausser bei Acode.md).
 import { tx, LOKAL, SPRACHE } from './sprache.js';
 import { esc } from './markdown.js';
+import { regler, KMAX_STRATA, alsK, ausK } from './kontext.js';
 const $ = q => document.querySelector(q), ruf = window.qwen.ruf;
 const el = (tag, klasse = '', html = '') => { const e = document.createElement(tag); if (klasse) e.className = klasse; if (html) e.innerHTML = html; return e; };
 const mb = n => n > 1e9 ? (n / 1e9).toLocaleString(LOKAL, { maximumFractionDigits: 1 }) + ' GB' : Math.max(1, Math.round(n / 1e6)).toLocaleString(LOKAL) + ' MB';
 const klar = e => String(e?.message || e).replace(/^Error invoking remote method 'ruf': (Error: )?/, '');
 let k = {}, s = {}, seite = 'allgemein';                     // k = was app.js mitgibt, s = Stand aus dem Hauptprozess
 
-const SEITEN = [['allgemein', tx('Allgemein')], ['modell', tx('Modell')], ['freigaben', tx('Freigaben')], ['anweisungen', tx('Anweisungen')], ['skills', 'Skills'], ['plugins', 'Plugins'], ['suche', tx('Websuche')], ['mail', tx('E-Mail')], ['verbindungen', tx('Browser und Handy')], ['daten', tx('Daten')], ['info', tx('Info und Updates')]];
+const SEITEN = [['allgemein', tx('Allgemein')], ['modell', tx('Modell')], ['freigaben', tx('Freigaben')], ['anweisungen', tx('Anweisungen')], ['skills', 'Skills'], ['plugins', 'Plugins'], ['suche', tx('Websuche')], ['mail', tx('E-Mail')], ['verbindungen', tx('Browser und Handy')], ['daten', tx('Daten')], ['erweitert', tx('Erweitert')], ['info', tx('Info und Updates')]];
 
 // ---------- Bausteine ----------
 const titel = (t, p) => { const h = el('h2'); h.textContent = t; const l = [h]; if (p) { const x = el('p', 'vor'); x.textContent = p; l.push(x); } return l; };
@@ -16,6 +17,7 @@ function zeile(text, klein, rechts) { const z = el('div', 'zeile'), a = el('div'
 function schalter(an, tun, name) { const b = el('button', 'kipp', '<i></i>'); b.setAttribute('role', 'switch'); b.ariaLabel = name; b.ariaChecked = !!an; b.onclick = async () => { const neu = b.ariaChecked !== 'true'; b.ariaChecked = neu; try { await tun(neu); } catch (e) { b.ariaChecked = !neu; melden(klar(e)); } }; return b; }
 function auswahl(werte, jetzt, tun, name) { const w = el('select'); w.ariaLabel = name; for (const [v, t] of werte) { const o = el('option'); o.value = v; o.textContent = t; o.selected = v === jetzt; w.append(o); } w.onchange = () => tun(w.value); return w; }
 function knopf(t, tun, klasse = '') { const b = el('button', 'knopf ' + klasse); b.textContent = t; b.onclick = async () => { if (b.disabled) return; b.disabled = true; try { await tun(b); } catch (e) { melden(klar(e)); } b.disabled = false; }; return b; }
+function zahlFeld(wert, min, max, tun, name) { const i = feld(name, '', 'number', String(wert)); i.min = min; i.max = max; i.classList.add('zahl'); i.onchange = () => tun(Number(i.value)); return i; }
 function feld(name, platz = '', art = 'text', wert = '') { const i = el('input', 'feld'); i.type = art; i.placeholder = platz; i.ariaLabel = name; i.value = wert; i.autocomplete = 'off'; i.spellcheck = false; return i; }
 let uhr; function melden(t, gut) { const m = $('#einstMeldung'); m.textContent = t; m.className = gut ? 'gut' : ''; m.hidden = false; clearTimeout(uhr); uhr = setTimeout(() => { m.hidden = true; }, 7000); }
 const setze = async w => { Object.assign(s.einst, await ruf('einstSetzen', w)); Object.assign(k.einst, s.einst); k.geaendert(); };
@@ -35,13 +37,37 @@ const BAU = {
   },
   modell: z => {
     const e = s.einst, v = k.verb().server, l = v.lage || {};
-    z.append(...titel(tx('Modell'), tx('Alles rechnet auf deinem PC. Nichts aus deinen Gesprächen geht an einen KI-Anbieter.')),
+    z.append(...titel(tx('Modell'), tx('Qwen4 rechnet auf deinem PC, nichts verlässt ihn. Weitere Modelle kannst du unten hinzufügen, lokal oder in der Cloud.')), unter('Qwen4 35B'),
       zeile(v.an ? tx('Modell ist geladen') : v.startet ? tx('Modell lädt gerade') : tx('Modell ist nicht geladen'), [s.modell && s.modell.replace('GSQ-RCO-', 'Qwen4 35B, '), l.tps ? tx`zuletzt ${Math.round(l.tps)} Tokens je Sekunde` : ''].filter(Boolean).join(', '), v.startet ? null : knopf(v.an ? tx('Entladen') : tx('Laden …'), async () => { if (v.an) await ruf('serverStopp'); else k.serverDialog(); }, v.an ? '' : 'haupt')),
-      zeile(tx('Kontext'), tx('Wie viel Text das Modell gleichzeitig im Blick hat. 128K lässt mehr Platz für Tempo. Gilt ab dem nächsten Laden.'), auswahl([['128k', '128K'], ['256k', '256K']], e.ctx, x => setze({ ctx: x }), tx('Kontext'))),
+      zeile(tx('Kontext'), tx('Wie viel Text das Modell gleichzeitig im Blick hat. Weniger lässt mehr Platz für Tempo. Zahl anklicken zum Eintippen. Gilt ab dem nächsten Laden.'), regler({ wert: ausK(e.ctx), max: KMAX_STRATA, aendern: v => setze({ ctx: alsK(v) }) })),
       zeile(tx('Nachdenken in neuen Gesprächen'), k.LEVEL.find(x => x[0] === e.denken)?.[2] || '', auswahl(k.LEVEL.map(x => [x[0], x[1]]), e.denken, async x => { await setze({ denken: x }); zeig(); }, tx('Nachdenken'))));
     if (s.eigen) z.append(zeile(tx('RAM vor dem Laden tief aufräumen'), tx('Macht Antworten schneller, wenn viel offen ist. Windows fragt dafür einmal nach.'), schalter(e.tiefTrim, x => setze({ tiefTrim: x }), tx('RAM aufräumen'))));
     else z.append(zeile(tx('Anderes Modell'), tx('Zeigt, welche Modelle zu deinem PC passen.'), knopf(tx('Auswählen …'), () => { k.einrichten(); })));
+    weitereModelle(z);
     const p = el('pre', 'roh'); p.hidden = true; z.append(zeile(tx('Protokoll des Servers'), tx('Hilft bei Fehlern.'), knopf(tx('Anzeigen'), async b => { p.hidden = !p.hidden; b.textContent = p.hidden ? tx('Anzeigen') : tx('Ausblenden'); p.textContent = await ruf('serverProtokoll') || tx('Noch leer.'); })), p);
+  },
+  erweitert: async z => {
+    const r = await ruf('erweitert'), w = r.werte, st = r.standard, g = r.engine; if (seite !== 'erweitert' || !z.isConnected) return;
+    const neu = async x => { try { Object.assign(w, await ruf('erweitertSetzen', { ...w, ...x })); melden(tx('Gespeichert. Gilt ab dem nächsten Laden des Modells.'), true); } catch (y) { melden(klar(y)); zeig(); } };
+    const std = (k, t) => w[k] === st[k] ? tx(' (Standard)') : '';
+    z.append(...titel(tx('Erweitert'), tx('Für Leute, die wissen, was sie tun. Falsche Werte können das Modell langsamer machen oder den Start verhindern. Alles gilt ab dem nächsten Laden, „Auf Standard zurücksetzen“ macht es rückgängig.')),
+      unter('Engine'),
+      zeile('Strata', g ? `${tx('Version')} ${g.version}, ${g.ordner}` : tx('Noch nicht eingerichtet.'), g ? knopf(tx('Ordner zeigen'), () => ruf('pfadZeigen', g.ordner)) : null),
+      zeile(tx('Modell neu laden'), tx('Beendet Qwen und lädt es mit den Werten von dieser Seite.'), knopf(tx('Neu laden'), async () => { await ruf('serverNeustart'); melden(tx('Qwen wird neu geladen.'), true); })),
+      unter(tx('Modell und Quantisierung')));
+    for (const q of r.quants) z.append(zeile(q.id.replace('GSQ-RCO-', ''), tx`${q.gb.toLocaleString(LOKAL)} GB, Download ${q.laden} GB, während der Einrichtung ${q.platz} GB frei nötig${q.treffer ? tx`, ${q.treffer.toLocaleString(LOKAL)} % gleiche Wörter wie das volle Modell` : ''}`, g?.modell === q.id ? Object.assign(el('span', 'marke'), { textContent: tx('aktiv') }) : null));
+    if (!r.eigen) z.append(zeile(tx('Andere Quantisierung'), tx('Zeigt, was zu deinem PC passt, und lädt sie erst nach deiner Zustimmung herunter.'), knopf(tx('Auswählen …'), () => k.einrichten())));
+    z.append(unter(tx('Modellstart')),
+      zeile(tx('Kontext'), tx('Grün 64K, Blau 128K (Standard), Rot 256K. Weniger lässt mehr Speicher für Tempo. Zahl anklicken zum Eintippen.'), regler({ wert: ausK(s.einst.ctx), max: KMAX_STRATA, aendern: v => setze({ ctx: alsK(v) }) })),
+      zeile(tx('Gesprächsspeicher (KV-Cache)'), tx('q4_0 braucht halb so viel Speicher, kann aber ungenauer werden.') + std('kv'), auswahl([['standard', tx('Strata entscheidet')], ['int8', 'int8'], ['q4_0', 'q4_0'], ['k8v4', 'k8v4'], ['fp16', 'fp16']], w.kv, x => neu({ kv: x }), tx('KV-Cache'))),
+      zeile(tx('Vorschau-Wörter (Drafter)'), tx('Rät Wörter voraus, damit Antworten schneller kommen.') + std('drafting'), auswahl([['standard', tx('Strata entscheidet')], ['auto', 'auto'], ['dflash2', 'DFlash2'], ['mtp', 'MTP'], ['off', tx('aus')]], w.drafting, x => neu({ drafting: x }), tx('Drafter'))),
+      zeile(tx('VRAM-Reserve in MiB'), tx('So viel Grafikspeicher bleibt frei. Weniger heißt schneller, aber zu wenig kann den Start abbrechen. 0 = Strata entscheidet (640).') + std('vramReserve'), zahlFeld(w.vramReserve, 0, 4096, x => neu({ vramReserve: x }), tx('VRAM-Reserve'))),
+      zeile(tx('Bilder lesen mit'), tx('Die Grafikkarte braucht dafür eigenen Speicher, der dann dem Modell fehlt.') + std('bild'), auswahl([['cpu', tx('Prozessor')], ['gpu', tx('Grafikkarte')], ['off', tx('aus (keine Bilder)')]], w.bild, x => neu({ bild: x }), tx('Bilder lesen mit'))),
+      zeile(tx('Bild-Tokens'), tx('Mehr Tokens zeigen feinere Details, kosten aber Zeit. Gemessen: 1024 liest kleine Schrift, 2048 bringt nichts mehr.') + std('bildTokens'), zahlFeld(w.bildTokens, 256, 4096, x => neu({ bildTokens: x }), tx('Bild-Tokens'))),
+      unter(tx('Eigene Startangaben')));
+    const zf = feld(tx('Zusätzliche Angaben für strata launch'), '--set beispiel=1', 'text', w.zusatz), zb = knopf(tx('Übernehmen'), () => neu({ zusatz: zf.value }));
+    z.append(Object.assign(el('p', 'vor'), { textContent: tx('Werden an „strata launch“ angehängt. Adresse, Port, Zugang, Modell und Datenordner setzt die App selbst.') }), (() => { const d = el('div', 'reihe'); d.append(zf, zb); return d; })(),
+      unter(tx('Zurücksetzen')), zeile(tx('Auf Standard zurücksetzen'), tx('Alle Werte dieser Seite wie bei der Einrichtung.'), knopf(tx('Zurücksetzen'), async () => { await ruf('erweitertZuruecksetzen'); melden(tx('Zurückgesetzt. Gilt ab dem nächsten Laden.'), true); zeig(); })));
   },
   freigaben: z => {
     const e = s.einst;
@@ -112,7 +138,9 @@ const BAU = {
     z.append(f, Object.assign(el('p', 'vor'), { textContent: tx('Das Passwort bleibt auf diesem PC, verschlüsselt mit deinem Windows-Konto. Ohne Postfach geht es auch: Mail als .eml speichern und anhängen.') }));
   },
   verbindungen: z => {
-    const v = k.verb(); z.append(...titel(s.eigen ? tx('Browser und Handy') : 'Browser'), zeile('Microsoft Edge', v.browser ? tx('Verbunden. Das Modell sieht nur Tabs, die es selbst geöffnet hat oder die du freigibst.') : tx('Nicht verbunden. Mit der Erweiterung kann das Modell Webseiten öffnen und bedienen.'), knopf(v.browser ? tx('Mehr dazu') : tx('Verbinden …'), () => k.browserDialog())));
+    const v = k.verb(); z.append(...titel(s.eigen ? tx('Browser und Handy') : 'Browser'), zeile(tx('Browser in der App'), tx('Immer da, rechts neben dem Chat (Strg+B). Eigenes Profil: Anmeldungen bleiben dort und sind von deinen anderen Browsern getrennt.')), zeile(tx('Dein Browser (Erweiterung)'), v.browser ? tx('Verbunden. Sag dem Modell „nimm meinen Browser“, dann bedient es deinen Browser mit deinen Anmeldungen, aber nur Tabs, die es selbst geöffnet hat oder die du freigibst.') : tx('Nicht verbunden. Edge, Chrome, Brave, Opera, Vivaldi oder Firefox. Nur nötig, wenn das Modell deine eigenen Anmeldungen nutzen soll.'), knopf(v.browser ? tx('Mehr dazu') : tx('Verbinden …'), () => k.browserDialog())));
+    if (s.einst.computerDa) z.append(unter(tx('PC steuern')), zeile(tx('Maus und Tastatur'), tx('Das Modell darf Bildschirmfotos machen und den ganzen PC bedienen. In Onlydel ohne Nachfrage, sonst fragt es einmal je Gespräch. Mit Esc beendest du es jederzeit.'), schalter(s.einst.computer !== false, v => setze({ computer: v }), tx('PC steuern'))),
+      zeile(tx('App-Fenster beim Steuern verkleinern'), tx('Damit das Modell sieht und anklickt, was dahinter liegt. Danach kommt das Fenster zurück.'), schalter(s.einst.computerVerkleinern !== false, v => setze({ computerVerkleinern: v }), tx('App-Fenster verkleinern'))));
     if (s.eigen) z.append(zeile('WhatsApp', v.whatsapp.verbunden ? tx('Verbunden, Gruppe „Qwen“.') : tx('Startet zusammen mit dem Modell.'), knopf(tx('Mehr dazu'), () => k.waDialog())), zeile(tx('Längere Aufgaben aufs Handy melden'), tx('Wenn eine Aufgabe über eine Minute dauert und du nicht auf das Fenster schaust.'), schalter(s.einst.waMeldung !== 'aus', x => setze({ waMeldung: x ? 'weg' : 'aus' }), tx('Aufs Handy melden'))));
   },
   daten: z => {
@@ -140,6 +168,59 @@ function verstehen(t) {
   t = t.trim(); if (/^https?:\/\//i.test(t)) return { url: t };
   if (t.startsWith('{') || t.startsWith('"')) { let j; try { j = JSON.parse(t.startsWith('{') ? t : `{${t}}`); } catch { throw new Error(tx('Die Konfiguration ist kein gültiges JSON.')); } j = j.mcpServers || j.servers || j; const [n, c] = j.command || j.url ? ['', j] : Object.entries(j)[0] || []; if (!c?.command && !c?.url) throw new Error(tx('In der Konfiguration steht weder command noch url.')); return { name: n, url: c.url, befehl: c.command, args: c.args || [], werte: c.env || c.headers || {} }; }
   const l = [...t.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]); return { befehl: l[0], args: l.slice(1) };
+}
+// ---------- Weitere Modelle ----------
+const neuEinst = r => { Object.assign(s.einst, r); Object.assign(k.einst, r); k.geaendert(); };
+function weitereModelle(z) {
+  const e = s.einst, l = e.modelle || [];
+  z.append(unter(tx('Weitere Modelle')), Object.assign(el('p', 'vor'), { textContent: tx('Jedes Gespräch kann ein anderes Modell nehmen: Wähle es unten im Chat neben dem Nachdenken. Bei Cloud-Modellen geht alles, was im Gespräch steht, an den Anbieter, auch Dateien, die das Modell liest.') }));
+  for (const m of l) z.append(zeile(m.name, `${m.modell}, ${m.kontext.toLocaleString(LOKAL)} Tokens, ${m.cloud ? tx('Cloud') : tx('lokal')}${m.hat ? tx(', Schlüssel gespeichert') : ''}`, [knopf(tx('Ändern …'), () => modellDialog(m)), knopf(tx('Entfernen'), async () => { const r = await ruf('modellEntfernen', m.id); if (r) { neuEinst(r); zeig(); } })]));
+  if (l.length) z.append(zeile(tx('Modell für neue Gespräche'), tx('Ändert sich auch, wenn du im Chat ein anderes wählst.'), auswahl([['strata', 'Qwen4 35B'], ...l.map(m => [m.id, m.name])], e.standardModell, async v => { neuEinst(await ruf('einstSetzen', { standardModell: v })); }, tx('Modell für neue Gespräche'))));
+  z.append(zeile(tx('Modell hinzufügen'), tx('Ollama, LM Studio, llama.cpp oder ein eigener Server auf diesem PC, oder ein Cloud-Anbieter mit deinem Schlüssel.'), knopf(tx('Hinzufügen …'), () => modellDialog(null))));
+}
+async function modellDialog(m) {
+  const vorlagen = await ruf('modellVorlagen'), d = k.dialog('modell', ''), f = el('form', 'formular'), h = el('h2'); h.textContent = m ? tx`${m.name} ändern` : tx('Modell hinzufügen');
+  const hinweis = el('p', 'satz'), fehlt = el('p', 'fehlt'); fehlt.hidden = true;
+  const vorlage = auswahl(vorlagen.map(v => [v.vorlage, v.name]), m ? 'eigen' : 'ollama', v => fuellen(vorlagen.find(x => x.vorlage === v)), tx('Vorlage'));
+  const name = feld(tx('Name'), tx('Name in der Liste')), url = feld(tx('Adresse'), 'http://127.0.0.1:11434/v1'), art = auswahl([['chat', tx('OpenAI-kompatibel')], ['anthropic', 'Anthropic']], 'chat', () => {}, tx('Schnittstelle'));
+  const schl = feld(tx('Schlüssel'), m?.hat ? tx('gespeichert, leer lassen zum Behalten') : tx('nur bei Cloud-Anbietern nötig'), 'password'), seite = el('button', 'link'); seite.type = 'button'; seite.hidden = true;
+  const modell = feld(tx('Modell'), tx('z. B. qwen3:8b oder gpt-5')), liste = el('datalist'); liste.id = 'modellListe'; modell.setAttribute('list', 'modellListe');
+  const abrufen = el('button', 'knopf'); abrufen.type = 'button'; abrufen.textContent = tx('Modelle abrufen');
+  const kontext = feld(tx('Kontext in Tokens'), '128000', 'number'), ausgabe = feld(tx('Längste Antwort in Tokens'), tx('leer = Standard des Servers'), 'number');
+  const bilder = schalter(true, () => {}, tx('Nimmt Bilder')), denken = schalter(false, () => {}, tx('Denkstufe mitschicken'));
+  // Regler bis 1 Mio, eintippen bis 2 Mio; das Zahlenfeld bleibt versteckt die Quelle fuer Speichern
+  const kbox = el('span', 'kbox'); kontext.hidden = true;
+  const kneu = () => kbox.replaceChildren(regler({ wert: Number(kontext.value) || 131072, max: 1048576, maxEingabe: 2000000, aendern: v => { kontext.value = v; } }));
+  const reihe = (t, ...x) => { const r = el('label', 'mreihe'); const b = el('span'); b.textContent = t; r.append(b, ...x); return r; };
+  function fuellen(v) { if (!v) return; name.value = v.vorlage === 'eigen' ? '' : v.name; url.value = v.url; art.value = v.art; denken.ariaChecked = !!v.denken; seite.hidden = !v.seite; seite.textContent = tx`Schlüssel bei ${v.name} holen`; seite.onclick = () => ruf('seiteOeffnen', v.seite); satz(); }
+  const satz = () => { let c = false; try { c = !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url.value).hostname); } catch {} hinweis.textContent = c ? tx('Cloud: Alles, was in Gesprächen mit diesem Modell steht, geht an diesen Anbieter. Er rechnet nach seinen Preisen ab.') : tx('Lokal: Das Programm muss laufen, bevor du schreibst. Nichts verlässt den PC.'); };
+  url.oninput = satz;
+  if (m) { name.value = m.name; url.value = m.url; art.value = m.art; modell.value = m.modell; kontext.value = m.kontext; ausgabe.value = m.ausgabe || ''; bilder.ariaChecked = m.bilder !== false; denken.ariaChecked = !!m.denken; satz(); } else { fuellen(vorlagen[0]); kontext.value = 32768; }
+  abrufen.onclick = async () => {
+    abrufen.disabled = true; abrufen.textContent = tx('Ruft ab …'); fehlt.hidden = true;
+    try {
+      const l = await ruf('modellAbrufen', { id: m?.id, art: art.value, url: url.value, schluessel: schl.value });
+      liste.textContent = ''; for (const x of l) { const o = el('option'); o.value = x.id; if (x.kontext) o.dataset.kontext = x.kontext; liste.append(o); }
+      if (!l.length) throw new Error(tx('Der Server nennt keine Modelle. Trag den Namen selbst ein.'));
+      if (!modell.value) modell.value = l[0].id; const k1 = l.find(x => x.id === modell.value)?.kontext; if (k1 && !kontext.value) { kontext.value = k1; kneu(); }
+      hinweis.textContent = tx`${l.length} Modelle gefunden. Wähle eins im Feld „Modell“.`; modell.focus();
+    } catch (x) { fehlt.textContent = klar(x); fehlt.hidden = false; }
+    abrufen.disabled = false; abrufen.textContent = tx('Modelle abrufen');
+  };
+  modell.onchange = () => { const o = [...liste.options].find(x => x.value === modell.value); if (o?.dataset.kontext) { kontext.value = o.dataset.kontext; kneu(); } };
+  const zu = el('button', 'knopf'); zu.type = 'button'; zu.textContent = tx('Abbrechen'); zu.onclick = () => d.close();
+  const los = el('button', 'knopf haupt'); los.textContent = tx('Speichern'); const kn = el('div', 'knoepfe'); kn.append(zu, los);
+  f.append(...(m ? [] : [reihe(tx('Vorlage'), vorlage)]), reihe(tx('Name'), name), reihe(tx('Adresse'), url), reihe(tx('Schnittstelle'), art), reihe(tx('Schlüssel'), schl), seite, reihe(tx('Modell'), modell, abrufen), liste,
+    reihe(tx('Kontext'), kbox, kontext), reihe(tx('Längste Antwort'), ausgabe), reihe(tx('Nimmt Bilder'), bilder), reihe(tx('Denkstufe mitschicken'), denken), hinweis, fehlt, kn);
+  kneu(); d.append(h, f); (m ? modell : vorlage).focus();
+  f.onsubmit = async x => {
+    x.preventDefault(); fehlt.hidden = true; los.disabled = true;
+    try {
+      const r = await ruf('modellSpeichern', { id: m?.id, name: name.value, art: art.value, url: url.value, modell: modell.value, kontext: Number(kontext.value || 0), ausgabe: Number(ausgabe.value || 0), bilder: bilder.ariaChecked === 'true', denken: denken.ariaChecked === 'true', ...(schl.value ? { schluessel: schl.value } : {}) });
+      neuEinst(r.einst); d.close(); melden(tx('Gespeichert. Du findest das Modell unten im Chat.'), true); neuLaden();
+    } catch (y) { fehlt.textContent = klar(y); fehlt.hidden = false; }
+    los.disabled = false;
+  };
 }
 function pluginDialog(v) {
   const ziel = v.url || [v.befehl, ...(v.args || [])].filter(Boolean).map(x => /\s/.test(x) ? `"${x}"` : x).join(' '), felder = v.kopf ? [{ name: v.kopf, info: v.kopfInfo, muss: true }] : v.env || [];
