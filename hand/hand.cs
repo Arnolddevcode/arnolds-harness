@@ -1,14 +1,11 @@
-// Arnolds Harness – Hand: Bildschirm, Maus und Tastatur fuer das Werkzeug "Computer".
-// Laeuft als Kindprozess der App. Jede Zeile auf stdin ist ein JSON-Auftrag, jede Zeile auf stdout die Antwort.
-// Kein Netz, keine Dateien ausser den Bildschirmfotos, die die App anfordert.
+// Arnolds Harness – Hand: Maus und Tastatur fuer das Werkzeug "Computer".
+// Laeuft als Kindprozess der App, nur waehrend das Modell den PC steuert. Jede Zeile auf stdin ist ein JSON-Auftrag, jede Zeile auf stdout die Antwort.
+// Bewusst schmal: kein Netz, keine Dateien, keine Bildschirmfotos (macht die App selbst), keine Tastenabfrage (Esc faengt die App ab).
 // Bauen: node bauen.mjs (nutzt den C#-Compiler, der in Windows steckt)
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -35,19 +32,14 @@ static class Hand {
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-  [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonProc f, IntPtr d);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetMonitorInfo(IntPtr m, ref MONINFO i);
   [DllImport("user32.dll")] static extern short VkKeyScan(char c);
-  [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc f, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int s);
 
   delegate bool EnumProc(IntPtr h, IntPtr l);
-  delegate bool MonProc(IntPtr m, IntPtr dc, ref RECT r, IntPtr d);
   [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct MONINFO { public int cb; public RECT mon, work; public uint flags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string name; }
   [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public int data; public uint flags, time; public IntPtr extra; }
   [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort vk, scan; public uint flags, time; public IntPtr extra; }
   [StructLayout(LayoutKind.Explicit)] struct UNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
@@ -57,26 +49,13 @@ static class Hand {
   const uint K_UP = 0x2, K_UNICODE = 0x4, K_EXT = 0x1;
 
   static JavaScriptSerializer J = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-  static POINT gesetzt; static bool hatGesetzt;
-  static volatile bool wach, gesperrt; static long eigenesEscBis;   // gesperrt: nach Esc keine Eingaben bis zur naechsten Steuerung; eigenes Esc zaehlt nicht
   static readonly object schreiben = new object();
-  static void Waechter() {
-    bool vorher = false;
-    while (true) {
-      Thread.Sleep(40);
-      if (!wach) { vorher = false; continue; }
-      bool unten = (GetAsyncKeyState(0x1B) & 0x8000) != 0;
-      if (unten && !vorher && DateTime.UtcNow.Ticks > Interlocked.Read(ref eigenesEscBis)) { wach = false; gesperrt = true; Antwort(new Dictionary<string, object> { { "ereignis", "esc" } }); }
-      vorher = unten;
-    }
-  }          // wo die Hand die Maus zuletzt hingestellt hat
 
   static void Main() {
     try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { try { SetProcessDPIAware(); } catch { } }   // echte Pixel, auch bei 125 % / 150 %
     Console.OutputEncoding = new UTF8Encoding(false);
     var ein = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
-    new Thread(Waechter) { IsBackground = true }.Start();
-    Antwort(new Dictionary<string, object> { { "bereit", true }, { "bildschirme", Bildschirme() } });
+    Antwort(new Dictionary<string, object> { { "bereit", true } });
     string zeile;
     while ((zeile = ein.ReadLine()) != null) {
       if (zeile.Trim().Length == 0) continue;
@@ -97,12 +76,8 @@ static class Hand {
 
   static Dictionary<string, object> Tun(Dictionary<string, object> a) {
     string art = S(a, "art", "");
-    if (gesperrt && art != "bild" && art != "fenster" && art != "bildschirme" && art != "maus" && art != "elemente" && art != "vorne") throw new Exception("ESC: Der Nutzer hat mit Esc abgebrochen.");
     switch (art) {
-      case "wache": wach = B(a, "an"); if (wach) gesperrt = false; return null;
-      case "bildschirme": return new Dictionary<string, object> { { "bildschirme", Bildschirme() } };
-      case "bild": return Bild(a);
-      case "maus": { POINT p; GetCursorPos(out p); return new Dictionary<string, object> { { "x", p.X }, { "y", p.Y } }; }
+      case "loslassen": Druck("links", false); Druck("rechts", false); Druck("mitte", false); foreach (ushort k in new ushort[] { 0x10, 0x11, 0x12, 0x5B }) Taste(k, true); return null;   // nach einem Abbruch mitten im Ziehen
       case "bewegen": Hin(I(a, "x"), I(a, "y")); return null;
       case "klick": {
         string knopf = S(a, "knopf", "links"); int n = I(a, "anzahl", 1);
@@ -116,7 +91,7 @@ static class Hand {
         int x1 = I(a, "x1"), y1 = I(a, "y1"), x2 = I(a, "x2"), y2 = I(a, "y2");
         Hin(x1, y1); Thread.Sleep(80); Druck(S(a, "knopf", "links"), true); Thread.Sleep(120);
         int schritte = Math.Max(12, Math.Min(60, (int)(Math.Sqrt((double)(x2 - x1) * (x2 - x1) + (double)(y2 - y1) * (y2 - y1)) / 12)));
-        for (int i = 1; i <= schritte && !gesperrt; i++) { Hin(x1 + (x2 - x1) * i / schritte, y1 + (y2 - y1) * i / schritte); Thread.Sleep(12); }
+        for (int i = 1; i <= schritte; i++) { Hin(x1 + (x2 - x1) * i / schritte, y1 + (y2 - y1) * i / schritte); Thread.Sleep(12); }
         Thread.Sleep(120); Druck(S(a, "knopf", "links"), false); return null;
       }
       case "scrollen": {
@@ -137,46 +112,6 @@ static class Hand {
     }
   }
 
-  // ---------- Bildschirm ----------
-  static List<object> Bildschirme() {
-    var l = new List<object>();
-    EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr m, IntPtr dc, ref RECT r, IntPtr d) => {
-      var i = new MONINFO(); i.cb = Marshal.SizeOf(typeof(MONINFO)); GetMonitorInfo(m, ref i);
-      l.Add(new Dictionary<string, object> { { "nr", l.Count + 1 }, { "x", i.mon.L }, { "y", i.mon.T }, { "w", i.mon.R - i.mon.L }, { "h", i.mon.B - i.mon.T }, { "haupt", (i.flags & 1) == 1 }, { "name", i.name } });
-      return true;
-    }, IntPtr.Zero);
-    return l;
-  }
-
-  // Foto eines Bereichs (echte Pixel), verkleinert auf hoechstens "breite" x "hoehe", als PNG in "datei"
-  static Dictionary<string, object> Bild(Dictionary<string, object> a) {
-    int x = I(a, "x"), y = I(a, "y"), w = I(a, "w"), h = I(a, "h");
-    if (w <= 0 || h <= 0) throw new Exception("Bereich fehlt");
-    int maxW = I(a, "breite", w), maxH = I(a, "hoehe", h);
-    double gross = a.ContainsKey("vergroessern") ? Convert.ToDouble(a["vergroessern"]) : 1.0;   // kleine Ausschnitte groesser zeigen (Zoom)
-    double f = Math.Min(Math.Max(1.0, Math.Min(4.0, gross)), Math.Min((double)maxW / w, (double)maxH / h));
-    int zw = Math.Max(1, (int)Math.Round(w * f)), zh = Math.Max(1, (int)Math.Round(h * f));
-    using (var voll = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
-      using (var g = Graphics.FromImage(voll)) g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy);
-      POINT c; GetCursorPos(out c);
-      using (var ziel = new Bitmap(zw, zh, PixelFormat.Format24bppRgb)) {
-        using (var g = Graphics.FromImage(ziel)) {
-          g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-          g.DrawImage(voll, 0, 0, zw, zh);
-          // Mauszeiger einzeichnen, damit das Modell sieht, wo er steht
-          if (c.X >= x && c.Y >= y && c.X < x + w && c.Y < y + h && !B(a, "ohneZeiger")) {
-            float px = (float)((c.X - x) * f), py = (float)((c.Y - y) * f);
-            var pfeil = new PointF[] { new PointF(px, py), new PointF(px, py + 16), new PointF(px + 4.5f, py + 12), new PointF(px + 8, py + 19), new PointF(px + 10.5f, py + 18), new PointF(px + 7, py + 11), new PointF(px + 12, py + 11) };
-            g.SmoothingMode = SmoothingMode.AntiAlias; g.FillPolygon(Brushes.White, pfeil); g.DrawPolygon(new Pen(Color.Black, 1.4f), pfeil);
-          }
-        }
-        string datei = S(a, "datei"); if (datei == null) throw new Exception("datei fehlt");
-        ziel.Save(datei, ImageFormat.Png);
-      }
-    }
-    return new Dictionary<string, object> { { "w", zw }, { "h", zh }, { "faktor", f } };
-  }
-
   // ---------- Maus ----------
   // Echte Mausbewegung (wie eine Maus sie meldet), nicht nur den Zeiger versetzen: Programme wie Paint zeichnen sonst nichts
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
@@ -187,7 +122,6 @@ static class Hand {
     i[0].u.mi.dx = (int)Math.Round((x - vx) * 65535.0 / (vw - 1)); i[0].u.mi.dy = (int)Math.Round((y - vy) * 65535.0 / (vh - 1));
     SendInput(1, i, Marshal.SizeOf(typeof(INPUT)));
     POINT p; GetCursorPos(out p); if (Math.Abs(p.X - x) > 1 || Math.Abs(p.Y - y) > 1) SetCursorPos(x, y);   // Rundung ausgleichen
-    gesetzt.X = x; gesetzt.Y = y; hatGesetzt = true;
   }
   static void Maus(uint flags, int data) {
     var i = new INPUT[1]; i[0].type = 0; i[0].u.mi.flags = flags; i[0].u.mi.data = data;
@@ -201,7 +135,6 @@ static class Hand {
 
   // ---------- Tastatur ----------
   static void Taste(ushort vk, bool hoch) {
-    if (vk == 0x1B) Interlocked.Exchange(ref eigenesEscBis, DateTime.UtcNow.AddMilliseconds(400).Ticks);
     var i = new INPUT[1]; i[0].type = 1; i[0].u.ki.vk = vk; i[0].u.ki.flags = (hoch ? K_UP : 0) | (Erweitert(vk) ? K_EXT : 0);
     SendInput(1, i, Marshal.SizeOf(typeof(INPUT)));
   }
@@ -212,7 +145,6 @@ static class Hand {
   }
   static void Tippen(string t) {
     foreach (char c in t.Replace("\r\n", "\n")) {
-      if (gesperrt) break;
       if (c == '\n') { Taste(0x0D, false); Taste(0x0D, true); }
       else if (c == '\t') { Taste(0x09, false); Taste(0x09, true); }
       else { Zeichen(c, false); Zeichen(c, true); }
@@ -319,8 +251,8 @@ static class Hand {
     }, IntPtr.Zero);
     if (treffer == IntPtr.Zero) throw new Exception("Kein Fenster gefunden: " + titel);
     if (IsIconic(treffer)) ShowWindow(treffer, 9);
-    Taste(0x12, false); Taste(0x12, true);                                   // Alt antippen: Windows erlaubt dann das Nach-vorne-Holen
     BringWindowToTop(treffer); SetForegroundWindow(treffer); Thread.Sleep(150);
+    if (GetForegroundWindow() != treffer) { ShowWindow(treffer, 6); Thread.Sleep(120); ShowWindow(treffer, 9); Thread.Sleep(250); }   // verkleinern und wiederherstellen holt es regulaer nach vorne
     uint tp; GetWindowThreadProcessId(treffer, out tp);
     return new Dictionary<string, object> { { "titel", name }, { "vorne", GetForegroundWindow() == treffer }, { "pid", (int)tp } };
   }

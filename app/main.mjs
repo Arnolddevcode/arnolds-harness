@@ -1,6 +1,6 @@
 // Arnolds Harness: Hauptprozess (Fenster, Tray, Meldungen, Verbindung zwischen Oberflaeche und Agent)
 import { tx, sprache } from './kern/sprache.mjs';
-import { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, shell, protocol, net, nativeImage, nativeTheme, clipboard, globalShortcut, screen } from 'electron';
+import { app, BrowserWindow, Tray, Menu, Notification, ipcMain, dialog, shell, protocol, net, nativeImage, nativeTheme, clipboard, globalShortcut, screen, desktopCapturer } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -116,6 +116,8 @@ A.agent.melden = (chat, e) => sende('ereignis', chat, e);
 
 // ---------- Computer-Steuerung: Hinweisleiste, Not-Stopp, Fenster aus dem Weg ----------
 const NOTSTOPP = 'Control+Alt+End';
+// Bei Freunden ist die PC-Steuerung erst an, wenn sie jemand selbst einschaltet (Bitdefender stufte hand.exe in 1.4.0 als Virus ein)
+if (einst.computer === undefined && !S.eigenerPc) { einst.computer = false; einstSpeichern(); }
 const steuer = { aktiv: false, verkleinert: false, leiste: null };
 function leisteZeigen(text) {
   if (!steuer.leiste || steuer.leiste.isDestroyed()) {
@@ -132,19 +134,75 @@ function leisteZeigen(text) {
 }
 function zurueckholen() { if (steuer.verkleinert && fenster && !fenster.isDestroyed()) { fenster.restore(); fenster.show(); } steuer.verkleinert = false; }
 // Bei jeder Aktion: steht das App-Fenster (wieder) im Weg, kommt es weg. Rueckgabe true = gerade verkleinert
+// Esc gehoert waehrend der Steuerung der App (globale Taste). So muss hand.exe keine Tasten abfragen.
+const escAn = () => { try { if (!globalShortcut.isRegistered('Escape')) globalShortcut.register('Escape', () => C.notEsc()); } catch { } };
+const escAus = () => { try { globalShortcut.unregister('Escape'); } catch { } };
+C.haken.escFrei = frei => { if (!steuer.aktiv) return; frei ? escAus() : escAn(); };   // das Modell drueckt selbst Esc
 C.haken.beginnt = () => {
-  if (!steuer.aktiv) { steuer.aktiv = true; try { globalShortcut.register(NOTSTOPP, C.haken.notstopp); } catch { } leisteZeigen(tx('Qwen steuert den PC · Esc beendet')); }
+  if (!steuer.aktiv) { steuer.aktiv = true; try { globalShortcut.register(NOTSTOPP, () => C.notEsc()); } catch { } escAn(); leisteZeigen(tx('Qwen steuert den PC · Esc beendet')); }
   if (einst.computerVerkleinern !== false && fenster && !fenster.isDestroyed() && fenster.isVisible() && !fenster.isMinimized() && !A.laufende().some(l => l.offen)) { fenster.minimize(); steuer.verkleinert = true; return true; }
   return false;
 };
-// Esc (gemeldet von hand.exe) oder Strg+Alt+Ende: alles anhalten, Fenster zurueck
-C.haken.notstopp = () => { A.laufende().forEach(x => A.stoppen(x.chat.id)); if (steuer.aktiv) { leisteZeigen(tx('Angehalten.')); setTimeout(() => { if (!steuer.aktiv) steuer.leiste?.hide(); }, 1500); } zurueckholen(); };
+// Esc oder Strg+Alt+Ende (ueber C.notEsc): alles anhalten, Fenster zurueck
+C.haken.notstopp = () => { escAus(); A.laufende().forEach(x => A.stoppen(x.chat.id)); if (steuer.aktiv) { leisteZeigen(tx('Angehalten.')); setTimeout(() => { if (!steuer.aktiv) steuer.leiste?.hide(); }, 1500); } zurueckholen(); };
 C.haken.zeigt = t => { if (steuer.aktiv) leisteZeigen(tx`Qwen: ${t} · Esc beendet`); };
 C.haken.endet = () => {
   if (!steuer.aktiv) return; steuer.aktiv = false;
-  try { globalShortcut.unregister(NOTSTOPP); } catch { }
+  try { globalShortcut.unregister(NOTSTOPP); } catch { } escAus();
   steuer.leiste?.hide(); zurueckholen();
+  fotosAus();
 };
+// Bildschirme in echten Pixeln (so rechnet hand.exe) und Fotos ueber Electron
+const physisch = () => screen.getAllDisplays().map(d => { const r = process.platform === 'win32' ? screen.dipToScreenRect(null, d.bounds) : d.bounds;   // Groesse aus scaleFactor: dipToScreenRect rundet ungenau
+  return { d, r: { x: r.x, y: r.y, width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) } }; });
+C.haken.bildschirme = async () => { const haupt = screen.getPrimaryDisplay().id; return physisch().map(({ d, r }, i) => ({ nr: i + 1, x: r.x, y: r.y, w: r.width, h: r.height, haupt: d.id === haupt })); };
+// Fotos: waehrend der Steuerung laeuft je Bildschirm ein Bildschirm-Video in einem unsichtbaren Fenster (wie beim Teilen in Teams).
+// Ein Bild daraus dauert unter 0,2 s; desktopCapturer.getSources mit Vorschaubild braucht jedes Mal ~1,8 s.
+const fotos = { fenster: null, an: new Set() };
+async function fotoFenster() {
+  if (fotos.fenster && !fotos.fenster.isDestroyed()) return fotos.fenster;
+  const w = fotos.fenster = new BrowserWindow({ show: false, width: 200, height: 100, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, partition: 'fotos' } });
+  await w.loadFile(path.join(APP, 'ui', 'fotos.html'));   // Datei statt data:, sonst fehlt navigator.mediaDevices
+  await w.webContents.executeJavaScript(`
+    window.strom = {};
+    window.starten = async (nr, quelle) => {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: quelle, maxWidth: 8192, maxHeight: 8192, maxFrameRate: 10 } } });
+      const v = document.createElement('video'); v.muted = true; v.srcObject = s; await v.play();
+      for (let i = 0; i < 50 && !v.videoWidth; i++) await new Promise(r => setTimeout(r, 40));
+      strom[nr] = { s, v }; return [v.videoWidth, v.videoHeight];
+    };
+    window.knipsen = async (nr, sx, sy, sw, sh, zw, zh, zeiger) => {
+      const { v } = strom[nr];   // nicht auf ein neues Bild warten: ruhige Bildschirme liefern keins
+      const c = new OffscreenCanvas(zw, zh), g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+      const k = v.videoWidth; g.drawImage(v, sx * k, sy * k, sw * k, sh * k, 0, 0, zw, zh);
+      if (zeiger) { const [px, py] = zeiger, P = [[0, 0], [0, 16], [4.5, 12], [8, 19], [10.5, 18], [7, 11], [12, 11]];
+        g.beginPath(); P.forEach(([a, b], i) => i ? g.lineTo(px + a, py + b) : g.moveTo(px + a, py + b)); g.closePath(); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 1.4; g.strokeStyle = '#000'; g.stroke(); }
+      const b = await c.convertToBlob({ type: 'image/png' }); return new Uint8Array(await b.arrayBuffer());
+    };
+    window.stoppen = () => { for (const k in strom) strom[k].s.getTracks().forEach(t => t.stop()); window.strom = {}; };
+    true`);
+  return w;
+}
+function fotosAus() { fotos.an.clear(); if (fotos.fenster && !fotos.fenster.isDestroyed()) fotos.fenster.destroy(); fotos.fenster = null; }
+C.haken.foto = async ({ x, y, w, h, breite, hoehe, vergroessern = 1, datei }) => {
+  const l = physisch(), ziel = l.find(({ r }) => x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height) || l[0], nr = l.indexOf(ziel);
+  const fw = await fotoFenster(), wc = fw.webContents;
+  if (!fotos.an.has(nr)) {
+    const quellen = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
+    const q = quellen.find(s => s.display_id === String(ziel.d.id)) || quellen[nr] || quellen[0];
+    if (!q) throw new Error(tx('Bildschirmfoto ging nicht.'));
+    await wc.executeJavaScript(`starten(${nr}, ${JSON.stringify(q.id)})`); fotos.an.add(nr);
+  }
+  const f = Math.min(Math.max(1, Math.min(4, vergroessern)), Math.min(breite / w, hoehe / h));
+  const zw = Math.max(1, Math.round(w * f)), zh = Math.max(1, Math.round(h * f));
+  const c = process.platform === 'win32' ? screen.dipToScreenPoint(screen.getCursorScreenPoint()) : screen.getCursorScreenPoint();
+  const zeiger = c.x >= x && c.y >= y && c.x < x + w && c.y < y + h ? [(c.x - x) * f, (c.y - y) * f] : null;
+  const rel = v => v / ziel.r.width;   // Anteil der Bildschirmbreite: passt fuer jede Videogroesse
+  const png = await wc.executeJavaScript(`knipsen(${nr}, ${rel(x - ziel.r.x)}, ${rel(y - ziel.r.y)}, ${rel(w)}, ${rel(h)}, ${zw}, ${zh}, ${JSON.stringify(zeiger)})`);
+  fs.writeFileSync(datei, Buffer.from(png));
+  return { w: zw, h: zh, faktor: f };
+};
+if (process.env.QWEN_TESTHAKEN) globalThis.testHaken = { C, A };   // nur fuer Tests von aussen
 const unterwegs = lauf => whatsapp.fern || lauf.von === 'whatsapp';
 A.agent.frage = (lauf, f) => {
   if (steuer.aktiv) zurueckholen();                           // eine Frage muss man sehen koennen
@@ -253,7 +311,7 @@ const rufe = {
     if (!exe) throw new Error(tx`${b.name} ist auf diesem PC nicht zu finden.`); spawn(exe, [b.leer], { detached: true, stdio: 'ignore' }).unref();
   },
   browserDa: () => Object.fromEntries(Object.keys(BROWSER).map(a => [a, !!browserExe(a)])),
-  erweiterungOrdner: art => clipboard.writeText(art === 'firefox' ? path.join(SYSTEM, 'browser-erweiterung-firefox', 'manifest.json') : path.join(SYSTEM, 'browser-erweiterung')),
+  erweiterungOrdner: art => clipboard.writeText(art === 'firefox' ? path.join(SYSTEM, 'browser-erweiterung-firefox', 'arnolds-harness.xpi') : path.join(SYSTEM, 'browser-erweiterung')),
   kopplungscode: neu => kopplungscode(!!neu),
   meldung: w => { einst.waMeldung = w === 'aus' ? 'aus' : 'weg'; einstSpeichern(); },
   kopieren: t => clipboard.writeText(String(t)),

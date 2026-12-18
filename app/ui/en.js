@@ -557,7 +557,6 @@ export default {
  "Öffne bei der Erweiterung <b>Einstellungen</b> und trag diesen Code ein:": "Open the extension's <b>settings</b> and enter this code:",
  "Code kopieren": "Copy code",
  "In <b>about:addons</b> bei Arnolds Harness unter <b>Berechtigungen</b> „Auf Ihre Daten für alle Websites zugreifen“ einschalten.": "In <b>about:addons</b>, under Arnolds Harness, <b>Permissions</b>, turn on \"Access your data for all websites\".",
- "Firefox vergisst temporäre Add-ons beim Beenden. Dauerhaft geht es erst, wenn die Erweiterung von Mozilla signiert ist.": "Firefox forgets temporary add-ons when it closes. It only stays once the extension is signed by Mozilla.",
  "Schalte dort den <b>Entwicklermodus</b> ein und lass ihn an.": "Turn on <b>Developer mode</b> there and leave it on.",
  "Klick auf <b>Entpackte Erweiterung laden</b>, drück im Fenster <b>Strg + V</b> und wähle den Ordner aus.": "Click <b>Load unpacked</b>, press <b>Ctrl + V</b> in the window and select the folder.",
  "Ordner kopieren": "Copy folder",
@@ -592,5 +591,6 @@ export default {
  "Anklicken und eigene Zahl eintippen, z.B. 96k oder 200000": "Click and type your own number, e.g. 96k or 200000",
  "PC-Steuerung": "PC control",
  "Das Modell darf Bildschirmfotos machen und Maus und Tastatur benutzen. Esc beendet es.": "The model may take screenshots and use mouse and keyboard. Esc ends it.",
- "Liest die Bedienelemente": "Reads the controls"
+ "Liest die Bedienelemente": "Reads the controls",
+ "Die Datei ist arnolds-harness.xpi. Normales Firefox vergisst sie beim Beenden, weil Mozilla sie nicht unterschrieben hat. Dauerhaft geht es in Firefox Developer Edition, Nightly oder ESR: in about:config xpinstall.signatures.required auf false stellen, dann in about:addons über das Zahnrad „Add-on aus Datei installieren“.": "The file is arnolds-harness.xpi. Regular Firefox forgets it when it closes, because Mozilla has not signed it. To keep it, use Firefox Developer Edition, Nightly or ESR: set xpinstall.signatures.required to false in about:config, then use the gear in about:addons, \"Install Add-on From File\"."
 };

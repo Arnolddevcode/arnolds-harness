@@ -12,7 +12,9 @@ const pj = path.join(app, 'package.json'), p = JSON.parse(fs.readFileSync(pj, 'u
 if (version !== p.version) { if (!neuer(version, p.version)) halt(`Die neue Version muss hoeher sein als ${p.version}.`); p.version = version; fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n'); }
 // Hilfsprogramm fuer die PC-Steuerung und Firefox-Fassung der Erweiterung frisch bauen (hand.exe kann von der laufenden App belegt sein, darum eigener Ordner)
 fs.mkdirSync(path.join(app, '..', 'hand', 'dist'), { recursive: true });
-lauf(process.execPath, [path.join(app, '..', 'hand', 'bauen.mjs'), path.join('dist', 'hand.exe')]);
+// Nur neu bauen, wenn hand.cs sich geaendert hat: jede neue exe verliert den Ruf beim Virenschutz (gemeldete Fehlalarme gelten je Datei)
+{ const exe = path.join(app, '..', 'hand', 'dist', 'hand.exe'), cs = path.join(app, '..', 'hand', 'hand.cs');
+  if (!fs.existsSync(exe) || fs.statSync(cs).mtimeMs > fs.statSync(exe).mtimeMs) lauf(process.execPath, [path.join(app, '..', 'hand', 'bauen.mjs'), path.join('dist', 'hand.exe')]); }
 lauf(process.execPath, [path.join(app, '..', 'browser-erweiterung', 'firefox.mjs')]);
 lauf(process.execPath, [path.join(app, 'node_modules', 'electron-builder', 'cli.js'), '--win', '--x64', '--publish', 'never'], { cwd: app });
 // Immer derselbe Dateiname: so bleibt der Link fuer Freunde gleich. ALT haelt die Links aus der Zeit als "Qwen Lokal" am Leben.

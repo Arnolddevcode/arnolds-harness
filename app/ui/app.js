@@ -462,7 +462,7 @@ function browserDialog() {
       const c = el('code', 'kopplung'); schritt.code = c; c.textContent = await ruf('kopplungscode');
       zeile(tx('Öffne bei der Erweiterung <b>Einstellungen</b> und trag diesen Code ein:'), c, knopf(tx('Code kopieren'), 'kopieren', c.textContent, tx('Kopiert')));
       zeile(tx('In <b>about:addons</b> bei Arnolds Harness unter <b>Berechtigungen</b> „Auf Ihre Daten für alle Websites zugreifen“ einschalten.'));
-      const p = el('p', 'klein'); p.textContent = tx('Firefox vergisst temporäre Add-ons beim Beenden. Dauerhaft geht es erst, wenn die Erweiterung von Mozilla signiert ist.'); weg.append(p);
+      const p = el('p', 'klein'); p.textContent = tx('Die Datei ist arnolds-harness.xpi. Normales Firefox vergisst sie beim Beenden, weil Mozilla sie nicht unterschrieben hat. Dauerhaft geht es in Firefox Developer Edition, Nightly oder ESR: in about:config xpinstall.signatures.required auf false stellen, dann in about:addons über das Zahnrad „Add-on aus Datei installieren“.'); weg.append(p);
     } else {
       zeile(tx`Öffne ${name}, drück in der Adresszeile <b>Strg + V</b> und <b>Enter</b>.`, knopf(tx`${name} öffnen`, 'browserOeffnen', art, tx('Adresse kopiert'), true));
       zeile(tx('Schalte dort den <b>Entwicklermodus</b> ein und lass ihn an.'));

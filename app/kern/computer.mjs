@@ -1,4 +1,6 @@
-// Werkzeug "Computer": Bildschirm sehen, Maus und Tastatur bedienen – ueber das Hilfsprogramm hand.exe (system\hand).
+// Werkzeug "Computer": Bildschirm sehen, Maus und Tastatur bedienen.
+// Fotos, Bildschirme und Esc macht die App selbst (main.mjs, haken). hand.exe (system\hand) bewegt nur Maus und Tastatur und liest Bedienelemente:
+// ein Programm, das zugleich Tasten abfragt, Fotos macht und Eingaben schickt, haelt Bitdefender fuer einen Fernsteuer-Trojaner.
 // Koordinaten kommen vom Modell als 0 bis 1000 relativ zum letzten Bildschirmfoto (so gibt Qwen4 Klickpunkte von sich aus an).
 import { tx } from './sprache.mjs';
 import fs from 'node:fs';
@@ -13,10 +15,10 @@ const BREITE = 1280, HOEHE = 800;                      // passt zu den ~1024 Bil
 export const da = () => process.platform === 'win32' && einst.computer !== false && fs.existsSync(HAND);
 
 // Die App haengt sich hier ein: Fenster verkleinern/zurueckholen, Hinweisleiste, Not-Stopp
-export const haken = { beginnt: () => {}, zeigt: () => {}, endet: () => {}, notstopp: () => {} };
+export const haken = { beginnt: () => {}, zeigt: () => {}, endet: () => {}, notstopp: () => {}, escFrei: () => {}, foto: null, bildschirme: null };
 
 // ---------- Verbindung zu hand.exe ----------
-let p = null, puffer = '', nr = 0, start = null; const offen = new Map();
+let p = null, puffer = '', nr = 0, start = null, abgewuergt = false; const offen = new Map();
 function hand() {
   if (p) return start;
   p = spawn(HAND, [], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -27,19 +29,20 @@ function hand() {
     while ((i = puffer.indexOf('\n')) >= 0) {
       const z = puffer.slice(0, i).trim(); puffer = puffer.slice(i + 1); if (!z) continue;
       let j; try { j = JSON.parse(z); } catch { continue; }
-      if (j.ereignis === 'esc') { if (aktiv) { gestoppt = true; haken.notstopp(); } continue; }
       const w = offen.get(j.bereit ? 'bereit' : j.id); if (!w) continue; offen.delete(j.bereit ? 'bereit' : j.id);
       j.bereit || j.ok ? w.ok(j) : w.nein(new Error(j.fehler));
     }
   });
-  const weg = e => { p = null; for (const w of offen.values()) w.nein(e || new Error(tx('Das Hilfsprogramm für Maus und Tastatur wurde beendet.'))); offen.clear(); };
+  const ich = p;
+  const weg = e => { if (p !== ich) return; p = null; for (const w of offen.values()) w.nein(e || new Error(tx('Das Hilfsprogramm für Maus und Tastatur wurde beendet.'))); offen.clear(); };
   p.on('error', e => weg(new Error(tx`Das Hilfsprogramm startet nicht: ${e.message}. Vielleicht hat der Virenschutz es blockiert.`)));
   p.on('exit', () => weg());
   p.stdin.on('error', () => {});
+  if (abgewuergt) { abgewuergt = false; start = start.then(async x => { await senden({ art: 'loslassen' }).catch(() => {}); return x; }); }
   return start;
 }
-async function auftrag(a, ms = 20000) {
-  await hand();
+async function auftrag(a, ms = 20000) { await hand(); return senden(a, ms); }
+function senden(a, ms = 20000) {
   const id = ++nr;
   return new Promise((ok, nein) => {
     const t = setTimeout(() => { offen.delete(id); nein(new Error(tx('Das Hilfsprogramm antwortet nicht.'))); }, ms);
@@ -49,17 +52,24 @@ async function auftrag(a, ms = 20000) {
 }
 // aktiv: in diesem Lauf wird der PC gesteuert (App-Fenster weg, Hinweisleiste, Esc wird beobachtet). gestoppt: der Nutzer hat Esc gedrueckt
 let aktiv = false, gestoppt = false;
-async function anfangen(chat) {
-  if (aktiv) return; aktiv = true;
-  await auftrag({ art: 'wache', an: true });
-
+function anfangen() { aktiv = true; }
+// Esc oder Strg+Alt+Ende (globale Tasten der App): sofort aufhoeren, auch mitten im Ziehen oder Tippen. hand.exe wird beendet;
+// beim naechsten Start laesst sie zuerst alle Maustasten und Umschalttasten los.
+export function notEsc() {
+  if (!aktiv) return false;
+  gestoppt = true;
+  if (p) {
+    const e = new Error(tx('Der Nutzer hat mit Esc abgebrochen.')); for (const w of offen.values()) w.nein(e); offen.clear();
+    abgewuergt = true; try { p.kill(); } catch { } p = null; hand().catch(() => {});
+  }   // gleich neu starten: loslassen, damit keine Maus- oder Strg-Taste haengen bleibt
+  haken.notstopp(); return true;
 }
 export function wiederFrei() { gestoppt = false; }                   // nach einer Antwort des Nutzers
-export function fertig(chat) { if (aktiv) { haken.endet(chat, false); if (p) auftrag({ art: 'wache', an: false }).catch(() => {}); } aktiv = false; gestoppt = false; }
+export function fertig(chat) { if (aktiv) haken.endet(chat, false); aktiv = false; gestoppt = false; beenden(); }
 export function beenden() { try { p?.kill(); } catch { } p = null; }
 
 // ---------- Bildschirme und Foto ----------
-async function bildschirme() { return (await auftrag({ art: 'bildschirme' })).bildschirme; }
+async function bildschirme() { if (!haken.bildschirme) throw new Error(tx('Bildschirmfotos gehen nur in der App.')); return haken.bildschirme(); }
 async function waehlen(chat, nrWunsch) {
   const l = await bildschirme();
   const b = l.find(x => x.nr === nrWunsch) || l.find(x => x.nr === chat.computer?.bildschirm) || l.find(x => x.haupt) || l[0];
@@ -78,7 +88,7 @@ async function foto(chat, { bildschirm, bereich } = {}) {
   }
   const ordner = path.join(TMP, 'computer'); fs.mkdirSync(ordner, { recursive: true });
   const datei = path.join(ordner, crypto.randomBytes(5).toString('hex') + '.png');
-  const r = await auftrag({ art: 'bild', x, y, w, h, breite: BREITE, hoehe: HOEHE, datei, vergroessern: zoom ? 3 : 1 });
+  const r = await haken.foto({ x, y, w, h, breite: BREITE, hoehe: HOEHE, datei, vergroessern: zoom ? 3 : 1 });
   if (!zoom) chat.computer = { x, y, w, h, bildschirm: b.nr };
   const mehr = l.length > 1 ? tx` Bildschirm ${b.nr} von ${l.length}.` : '';
   return { datei, text: zoom ? tx`Ausschnitt (${r.w}x${r.h}). Klickpunkte beziehen sich weiter auf das ganze Bildschirmfoto.` : tx`Bildschirm (${b.w}x${b.h} Pixel, gezeigt als ${r.w}x${r.h}).${mehr} Gib Punkte als x,y von 0 bis 1000 an (0,0 = oben links, 1000,1000 = unten rechts).` };
@@ -115,7 +125,13 @@ async function eins2(chat, a) {
     case 'ziehen': { const v = punkt(chat, a.x, a.y), n = punkt(chat, a.x2, a.y2); await auftrag({ art: 'ziehen', x1: v.x, y1: v.y, x2: n.x, y2: n.y }); return tx`gezogen von ${a.x},${a.y} nach ${a.x2},${a.y2}`; }
     case 'scrollen': { const q = a.x == null ? punkt(chat, 500, 500) : punkt(chat, a.x, a.y); await auftrag({ art: 'scrollen', ...q, richtung: a.richtung || 'unten', menge: a.menge || 3, tasten: a.tasten || '' }); return tx`gescrollt ${a.richtung || 'unten'}`; }
     case 'tippen': if (typeof a.text !== 'string' || !a.text) throw new Error(tx('text fehlt.')); await auftrag({ art: 'tippen', text: a.text }, 60000 + a.text.length * 30); return tx`getippt: ${a.text.length > 60 ? a.text.slice(0, 60) + '…' : a.text}`;
-    case 'taste': if (!a.taste) throw new Error(tx('taste fehlt, z.B. "enter" oder "ctrl+s".')); await auftrag({ art: 'taste', taste: a.taste, wiederholen: a.menge || 1 }); return tx`Taste ${a.taste}`;
+    case 'taste': {
+      if (!a.taste) throw new Error(tx('taste fehlt, z.B. "enter" oder "ctrl+s".'));
+      const esc = /(^|\+)\s*(esc|escape)\s*$/i.test(String(a.taste));
+      if (esc) haken.escFrei(true);
+      try { await auftrag({ art: 'taste', taste: a.taste, wiederholen: a.menge || 1 }); } finally { if (esc) setTimeout(() => haken.escFrei(false), 150); }
+      return tx`Taste ${a.taste}`;
+    }
     case 'fokus': { const r = await auftrag({ art: 'fokus', titel: String(a.titel || '') }); chat.computerZiel = { titel: String(a.titel || ''), pid: r.pid }; return tx`Fenster vorne: ${r.titel}${r.vorne ? '' : tx(' (Windows hat es nicht ganz nach vorne gelassen)')}`; }
     case 'warten': await auftrag({ art: 'warten', ms: Math.round(Math.min(30, Math.max(0.1, Number(a.sekunden) || 1)) * 1000) }, 35000); return tx`${a.sekunden || 1} s gewartet`;
     default: throw new Error(tx`Unbekannte Aktion: ${art}`);
@@ -129,7 +145,7 @@ export async function ausfuehren(chat, a, signal) {
   if (!da()) throw new Error(process.platform === 'win32' ? tx('Die Computer-Steuerung ist aus (Einstellungen, Browser) oder das Hilfsprogramm fehlt.') : tx('Die Computer-Steuerung gibt es nur unter Windows.'));
   const art = a.aktion;
   if (gestoppt) throw new Error(tx('Der Nutzer hat die Steuerung mit Esc beendet. Mach nicht weiter, frag ihn mit AskUser.'));
-  if (art !== 'bildschirme' && art !== 'fenster') { await anfangen(chat); if (haken.beginnt(chat)) await new Promise(r => setTimeout(r, 450)); }
+  if (art !== 'bildschirme' && art !== 'fenster') { anfangen(); if (haken.beginnt(chat)) await new Promise(r => setTimeout(r, 450)); }
   if (art === 'bild') { const f = await foto(chat, { bildschirm: a.bildschirm }); return { text: f.text, bild: f.datei }; }
   if (art === 'zoom') { if (!chat.computer) await foto(chat, {}); const f = await foto(chat, { bereich: a.bereich }); return { text: f.text, bild: f.datei }; }
   if (art === 'fenster') {
