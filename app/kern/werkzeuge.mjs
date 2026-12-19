@@ -507,7 +507,20 @@ const W = {
   }
 };
 
+// Blender-Rendern auf derselben Grafikkarte wie Qwen loest Treiber-Resets aus (19.12.: 15x nvlddmkm 153, Blender 0xC0000409),
+// danach nimmt Strata keine Bilder mehr an. Darum rendert Blender nur, waehrend Qwen mit Entladen aus dem Grafikspeicher ist.
+const RENDER_BEFEHL = /blender[^\n]*(\s-f\s|\s-a(\s|$)|--render-(frame|anim)|render\.render\()/i;
+function gpuSperre(name, input, k) {
+  if (k.modell && k.modell !== 'strata') return null;            // nur wenn Qwen lokal auf der Grafikkarte liegt
+  const befehl = typeof input?.command === 'string' ? input.command : '';
+  if (['PowerShell', 'Bash'].includes(name) && RENDER_BEFEHL.test(befehl))
+    return tx('Blender-Rendern teilt sich sonst die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz (danach nimmst du keine Bilder mehr an). Rendere nur mit dem Werkzeug Entladen (falls nicht geladen: ToolSearch "entladen"): gleicher Befehl als befehl, er muss warten, bis Blender fertig ist (z.B. blender.exe -b datei.blend -f 80 ohne Hintergrund). Danach pruefst du das Ergebnis.');
+  if (/blender/i.test(name) && typeof input?.code === 'string' && /bpy\.ops\.render\.render/.test(input.code))
+    return tx('Im offenen Blender nicht rendern: das teilt sich die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz. Speichere die Datei und rendere mit dem Werkzeug Entladen und blender.exe -b datei.blend -f <Bild>.');
+  return null;
+}
 export function eingabePruefen(name, input, k = {}) {
+  { const g = gpuSperre(name, input, k); if (g) return g; }
   const d = finde(name); if (!d) return k.mcpDefs?.[name] ? tx`Das Werkzeug ${name} ist nicht da. Das Plugin ist aus oder getrennt; der Nutzer kann es in den Einstellungen unter Plugins verbinden. Verbunden: ${mcp.gruppen().map(g => g.kurz).join(', ') || tx(tx('keins'))}` : tx`Das Werkzeug ${name} gibt es nicht. Vorhanden: ${DEFS.map(x => x.name).join(', ')}`;
   if (name === 'Computer' && input.aktion == null && Array.isArray(input.schritte)) input.aktion = 'schritte';   // Kette ohne aktion: gemeint ist schritte
   if (name === 'Read' && finde(String(input.file_path))) return tx`${input.file_path} ist ein Werkzeug, keine Datei. Rufe es direkt auf.`;
