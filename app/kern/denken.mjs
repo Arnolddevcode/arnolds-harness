@@ -14,8 +14,12 @@ export const ANTWORT = 16000;                                 // Platz fuer die 
 // Aeltere Gespraeche haben hier true oder false stehen
 export const level = v => v === false ? 'aus' : Object.hasOwn(LEVEL, v) ? v : 'high';
 
-// Ab hier wird automatisch zusammengefasst: bei 80 %, bei hohem Denklevel frueher, damit Denken und Antwort noch hineinpassen
-export const grenze = (max, denken) => Math.round(Math.max(max * 0.5, Math.min(max * 0.8, max - LEVEL[level(denken)].budget - ANTWORT)));
+// Automatisch zusammenfassen in zwei Stufen (Nutzerwunsch 19.12.2026; vorher 80 %, das verschenkte bis zu einem Viertel):
+//  normal 87 %: nach einer fertigen Aufgabe, bevor die naechste beginnt
+//  zwang  92 %: Obergrenze, die App fasst mitten in der Aufgabe vor dem naechsten Schritt zusammen
+// Denken und Antwort werden vom freien Rest begrenzt (frei in modell.mjs).
+export const KOMPAKT = { normal: 0.87, zwang: 0.92 };
+export const grenze = (max, denken, stufe = 'normal') => Math.round(max * KOMPAKT[stufe]);
 
 // Ultracode: nach dem Nachdenken muss das Modell seine Ergebnisse mit "Notizen" festhalten und denkt auf dieser Grundlage weiter.
 // Kurze Runden statt einer langen (gemessen: ohne eigenes Limit dachte xhigh 14.640 Tokens am Stueck, fast 6 Minuten, bis zur ersten Notiz).

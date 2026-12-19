@@ -197,6 +197,8 @@ async function starten(c, von) {
   speichern(c); agent.melden(c.id, { art: 'ende', ende, dauer, chat: ansicht(c) }); agent.fertig(lauf, ende, dauer);
   // Nachrichten, die genau beim Ende ankamen, gehen nicht verloren
   if (rest.length && ende.art === 'fertig') { for (const p of rest.slice(0, -1)) c.messages.push(postNachricht([p])); senden(c.id, { text: rest.at(-1).text, bilder: rest.at(-1).inhalt.filter(b => b.datei).map(b => b.datei), dateien: rest.at(-1).inhalt.filter(b => b._datei).map(b => ({ ...b._datei, text: b.text })), von: rest.at(-1).von }); }
+  // Ab 87 %: nach der fertigen Aufgabe zusammenfassen, bevor die naechste beginnt
+  else if (ende.art === 'fertig' && laenge(c) > grenze(kontextVon(c), c.denken, 'normal')) jetztZusammenfassen(c.id).catch(() => {});
   else if (lauf.weg) vorwaermen(c, lauf);
 }
 // Ist eine Antwort fertig, braucht das Modell seine Gedanken dazu nicht mehr: sie fallen aus dem Gespraech heraus (im Fenster bleiben sie).
@@ -237,7 +239,7 @@ async function schleife(lauf) {
   for (;;) {
     await platz(lauf); signal.throwIfAborted();
     if (lauf.autoWahl) { lauf.autoWahl = false; await autoStufe(lauf); }
-    if (laenge(c) > grenze(kontextVon(c), c.denken) && c.messages.length > 1) await zusammenfassen(lauf);
+    if (laenge(c) > grenze(kontextVon(c), c.denken, 'zwang') && c.messages.length > 1) await zusammenfassen(lauf);
     // Ultracode: in diesem Schritt nach dem Denken die Notizen verlangen?
     const ultra = !!c.ultra && c.denken !== 'aus', notieren = ultra && lauf.faellig;
     // Mitten in der PC-Steuerung (letzte Ergebnisse nur von Computer/PcAuftrag): Denken pro Zug begrenzen. Der erste Plan nach der
@@ -439,7 +441,7 @@ async function zusammenfassen(lauf) {
   const c = lauf.chat; stand(lauf, 'fasst');
   const letzte = c.messages.at(-1), frage = { type: 'text', text: tx('Das Gespraech wird zu lang und wird jetzt durch deine Zusammenfassung ersetzt. Schreibe sie so, dass du ohne das alte Gespraech nahtlos weiterarbeiten kannst: 1. Auftrag und alle Wuensche des Nutzers (woertlich, wo wichtig), 2. was erledigt ist, mit vollstaendigen Dateipfaden, 3. wichtige Erkenntnisse und Fehler, 4. aktueller Stand und der genaue naechste Schritt. Benutze kein Werkzeug.') };
   const messages = letzte.role === 'user' ? [...c.messages.slice(0, -1), { role: 'user', content: [...(typeof letzte.content === 'string' ? [{ type: 'text', text: letzte.content }] : letzte.content), frage] }] : [...c.messages, { role: 'user', content: [frage] }];
-  const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 10000, signal: lauf.ab.signal, zusatz: c.denken === 'aus' ? {} : { reasoning_budget_tokens: 1500 } });
+  const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 10000, frei: kontextVon(c) - laenge(c) - 500, signal: lauf.ab.signal, zusatz: c.denken === 'aus' ? {} : { reasoning_budget_tokens: 1500 } });
   const text = r.inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   if (text.length < 80) throw new Error(tx('Das Gespräch ist fast voll und ließ sich nicht zusammenfassen. Starte ein neues.'));
   // Die letzte Nutzer-Nachricht bleibt woertlich erhalten, falls sie noch unbeantwortet ist

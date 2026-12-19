@@ -212,7 +212,7 @@ function startZeigen() {
   s.append(h, p, w); $('#inhalt').append(s); standZeigen('ruhe');
 }
 const fremdesModell = () => { const m = chat?.modell || einst.standardModell; return m && m !== 'strata' ? (einst.modelle || []).find(x => x.id === m) || null : null; };
-const maxKontext = () => fremdesModell() ? chat?.maxKontext || fremdesModell().kontext : verb.server?.kontext || chat?.maxKontext || 262144, grenze = () => Math.min(chat?.grenze || Infinity, maxKontext() * 0.8);
+const maxKontext = () => fremdesModell() ? chat?.maxKontext || fremdesModell().kontext : verb.server?.kontext || chat?.maxKontext || 262144, grenze = () => Math.min(chat?.grenze || Infinity, maxKontext() * 0.87);
 function kopfZeigen() {
   $('#titel').textContent = chat?.titel || tx('Neues Gespräch'); const t = chat?.tokens || 0, max = maxKontext(), gr = grenze(), k = $('#kontext');
   k.querySelector('.voll').style.strokeDasharray = `${t ? Math.max(2, Math.min(100, 100 * t / max)) : 0} 100`; k.querySelector('.strich').style.rotate = 360 * gr / max + 'deg'; k.classList.toggle('knapp', t > gr * 0.85);
@@ -379,7 +379,7 @@ $('#ordner').onclick = e => {
 $('#kontext').onclick = e => {
   const t = chat?.tokens || 0, max = maxKontext(), gr = grenze(), k = el('div', 'kontext'), h = el('b'), p = el('p'), d = el('dl');
   h.textContent = tx`${zahl(t)} Tokens`; p.textContent = tx`${Math.round(100 * t / max)} % von ${zahl(max)} belegt`;
-  for (const [a, b] of [[tx('Noch frei'), zahl(Math.max(0, max - t))], [tx('Auto-Compact bei'), `${zahl(gr)} (${Math.round(100 * gr / max)} %)`], [tx('Bis dahin noch'), zahl(Math.max(0, gr - t))]]) { const x = el('dt'), y = el('dd'); x.textContent = a; y.textContent = b; d.append(x, y); }
+  for (const [a, b] of [[tx('Noch frei'), zahl(Math.max(0, max - t))], [tx('Auto-Compact nach der Aufgabe ab'), `${zahl(gr)} (${Math.round(100 * gr / max)} %)`], [tx('Bis dahin noch'), zahl(Math.max(0, gr - t))], [tx('Spätestens bei'), `${zahl(Math.round(max * 0.92))} (92 %)`]]) { const x = el('dt'), y = el('dd'); x.textContent = a; y.textContent = b; d.append(x, y); }
   k.append(h, p, d);
   menue(e.currentTarget, chat && chat.messages.length > 2 && !arbeitet() ? [{ text: tx('Jetzt zusammenfassen'), klein: tx('Ersetzt das Gespräch für Qwen durch eine Zusammenfassung. Du siehst weiter alles.'), tun: () => ruf('zusammenfassen', chat.id) }] : [], k);
 };
