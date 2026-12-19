@@ -27,7 +27,7 @@ const datei = id => path.join(CHATS, id + '.json');
 const pruefId = id => { if (!/^[a-z0-9]{8,24}$/.test(id)) throw new Error(tx('Ungültige Kennung.')); return id; };
 
 // ---------- Gespraeche ----------
-const kopf = c => ({ id: c.id, titel: c.titel, ordner: c.ordner, projekt: c.projekt, modus: c.modus, geaendert: c.geaendert, tokens: c.tokens || 0, grenze: grenze(kontextVon(c), c.denken), modell: anbieter.gueltig(c.modell) ? c.modell || anbieter.STRATA : anbieter.STRATA, status: laeufe.get(c.id)?.status || 'ruhe', neues: !!c.neues });
+const kopf = c => ({ id: c.id, titel: c.titel, ordner: c.ordner, projekt: c.projekt, modus: c.modus, geaendert: c.geaendert, tokens: c.tokens || 0, denken: c.denken, auto: !!c.auto, grenze: grenze(kontextVon(c), c.denken), modell: anbieter.gueltig(c.modell) ? c.modell || anbieter.STRATA : anbieter.STRATA, status: laeufe.get(c.id)?.status || 'ruhe', neues: !!c.neues });
 export function liste() {
   const l = [];
   for (const f of fs.readdirSync(CHATS)) if (f.endsWith('.json')) {
@@ -48,7 +48,7 @@ export function neu({ ordner, modus } = {}) {
   for (const k of liste()) if (!laeufe.has(k.id) && k.id !== einst.waChat && Date.now() - k.geaendert > 600000) { const c = holen(k.id); if (!c.messages.length && !c.archiv.length) loeschen(k.id); }
   const id = neueId(), projekt = !!ordner;
   if (!projekt) { ordner = path.join(ABLAGE, id); fs.mkdirSync(ordner, { recursive: true }); }
-  const c = { id, titel: tx('Neues Gespräch'), ordner, projekt, modus: MODI.includes(modus) ? modus : einst.modus, denken: level(einst.denken), modell: anbieter.standard(), ultra: false, messages: [], archiv: [], todos: [], erlaubt: [], erstellt: Date.now(), geaendert: Date.now() };
+  const c = { id, titel: tx('Neues Gespräch'), ordner, projekt, modus: MODI.includes(modus) ? modus : einst.modus, denken: level(einst.denken), auto: einst.denken === 'auto', modell: anbieter.standard(), ultra: false, messages: [], archiv: [], todos: [], erlaubt: [], erstellt: Date.now(), geaendert: Date.now() };
   chats.set(id, c); schreibenJson(datei(id), c); return c;
 }
 export function loeschen(id) {
@@ -61,7 +61,8 @@ export function setzen(id, w) {
   const c = holen(id);
   if (w.titel) c.titel = String(w.titel).slice(0, 80);
   if (MODI.includes(w.modus)) { c.modus = w.modus; einst.modus = w.modus; }
-  if (w.denken !== undefined) c.denken = einst.denken = level(w.denken);
+  if (w.denken === 'auto') c.auto = true, einst.denken = 'auto';
+  else if (w.denken !== undefined) { c.denken = einst.denken = level(w.denken); c.auto = false; }
   if (typeof w.ultra === 'boolean') c.ultra = w.ultra;
   // Anderes Modell: der Anfang des Prompts nennt das Modell, darum neu bauen. Neue Gespraeche nehmen das zuletzt gewaehlte.
   if (w.modell && anbieter.gueltig(w.modell) && w.modell !== (c.modell || anbieter.STRATA) && !laeufe.has(id)) { c.modell = einst.standardModell = w.modell; c.system = null; }     // gilt nur fuer dieses Gespraech, neue starten immer ohne
@@ -129,6 +130,29 @@ export async function richter(prompt) {
   return /\bALLOW\b/.test(text) && !/\bASK\b/.test(text) ? 'ALLOW' : 'ASK';
 }
 
+// ---------- Denken "Auto": Qwen waehlt die Stufe fuer die neue Nachricht selbst ----------
+// Die Frage haengt hinten an der Nachricht des Nutzers (wie bei der Sicherheitspruefung), mit dem jetzigen Denkwort: der Server
+// liest dafuer nur die neue Nachricht, nicht das ganze Gespraech. Wechselt die Stufe auf ein anderes Wort, liest er danach neu ein.
+const AUTO_STUFEN = ['aus', 'low', 'medium', 'high', 'xhigh', 'max'];
+async function autoStufe(lauf) {
+  const c = lauf.chat, l = c.messages.at(-1);
+  if (l?.role !== 'user' || (Array.isArray(l.content) && l.content.some(b => b.type === 'tool_result'))) return;
+  const frage = { type: 'text', text: tx('[Nur die Denkstufe waehlen, die Aufgabe noch NICHT bearbeiten, kein Werkzeug benutzen.] Wie viel Nachdenken braucht die letzte Nachricht des Nutzers? Antworte mit genau einem Wort: aus (Gruss, Danke, Smalltalk, kurze Wissensfrage), low (einfache Aufgabe mit ein bis zwei Schritten, eine Datei lesen, ein Programm oeffnen), medium (normale Aufgabe: kleine Aenderung, kurzer Text, einfache PC-Steuerung), high (Programmieren, mehrere Dateien, Fehlersuche, laengere PC-Steuerung), xhigh (knifflige Logik, Architektur, schwer zu findender Fehler), max (sehr schwer: Beweis, Optimierung, viel abwaegen).') };
+  const messages = [...c.messages.slice(0, -1), { ...l, content: [...(Array.isArray(l.content) ? l.content : [{ type: 'text', text: String(l.content) }]), frage] }];
+  const t0 = Date.now(); let wahl = null;
+  stand(lauf, 'arbeitet'); agent.melden(c.id, { art: 'auto', text: tx('Wählt die Denkstufe …') });
+  try {
+    const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 300, signal: lauf.ab.signal, zusatz: c.denken === 'aus' || zielVon(c) ? {} : { reasoning_budget_tokens: 150 } });
+    const w = [...r.inhalt.filter(b => b.type === 'text').map(b => b.text).join(' ').toLowerCase().matchAll(/\b(aus|none|off|low|medium|high|xhigh|max)\b/g)].at(-1)?.[1];
+    wahl = w === 'none' || w === 'off' ? 'aus' : w || null;
+  } catch (e) { if (lauf.ab.signal.aborted) throw e; }
+  if (!wahl) wahl = c.denken;                                   // keine klare Antwort: Stufe bleibt
+  if (wahl === 'aus' && c.ultra) wahl = 'low';
+  l._auto = { stufe: wahl, ms: Date.now() - t0 };
+  c.denken = wahl;
+  speichern(c); agent.melden(c.id, { art: 'auto', stufe: wahl, ms: Date.now() - t0 });
+}
+
 // ---------- Senden ----------
 // dateien: [{ name, pfad, text }] aus kern/dateien.mjs (anhang)
 export function senden(chatId, { text = '', bilder = [], dateien = [], von = 'app' }) {
@@ -158,7 +182,7 @@ export function weiter(id) { const c = holen(id); if (!laeufe.has(id) && c.messa
 export function stoppen(id) { laeufe.get(id)?.ab.abort(); }
 
 async function starten(c, von) {
-  const lauf = { chat: c, ab: new AbortController(), post: [], offen: null, status: 'arbeitet', von, beginn: Date.now(), strom: null, gleich: new Map(), runde: 0, faellig: true, ohneNotiz: 0 };
+  const lauf = { chat: c, ab: new AbortController(), post: [], offen: null, status: 'arbeitet', von, beginn: Date.now(), autoWahl: !!c.auto, strom: null, gleich: new Map(), runde: 0, faellig: true, ohneNotiz: 0 };
   laeufe.set(c.id, lauf); stand(lauf, 'arbeitet');
   let ende = { art: 'fertig' };
   try { await schleife(lauf); }
@@ -212,6 +236,7 @@ async function schleife(lauf) {
   const c = lauf.chat, signal = lauf.ab.signal, senden = e => agent.melden(c.id, e);
   for (;;) {
     await platz(lauf); signal.throwIfAborted();
+    if (lauf.autoWahl) { lauf.autoWahl = false; await autoStufe(lauf); }
     if (laenge(c) > grenze(kontextVon(c), c.denken) && c.messages.length > 1) await zusammenfassen(lauf);
     // Ultracode: in diesem Schritt nach dem Denken die Notizen verlangen?
     const ultra = !!c.ultra && c.denken !== 'aus', notieren = ultra && lauf.faellig;
@@ -285,11 +310,28 @@ async function schleife(lauf) {
       const block = { type: 'tool_result', tool_use_id: a.id, content: text, ...(fehler ? { is_error: true } : {}), _ui: { ...ui, fehler: !!fehler, abgelehnt: !!abgelehnt } };
       ergebnisse.push(block); senden({ art: 'werkzeug_fertig', id: a.id, block, todos: a.name === 'TodoWrite' ? c.todos : undefined });
     }
-    c.messages.push({ role: 'user', content: [...ergebnisse, ...postBlocks(postAbholen(lauf))], _zeit: Date.now() });
+    const hoch = hochstufen(lauf, ergebnisse);
+    c.messages.push({ role: 'user', content: [...ergebnisse, ...(hoch ? [hoch] : []), ...postBlocks(postAbholen(lauf))], _zeit: Date.now() });
     speichern(c);
     for (const b of c.messages.at(-1).content) if (b._post) senden({ art: 'post_block', block: b });
     signal.throwIfAborted();
   }
+}
+
+// Auto: scheitern drei Schritte hintereinander (Werkzeug meldet Fehler), eine Stufe hoeher, hoechstens bis Max.
+// Abgelehnte oder gestoppte Aktionen zaehlen nicht. Wechselt dabei das Denkwort, liest der Server das Gespraech einmal neu ein.
+const HOCH_NACH = 3;
+function hochstufen(lauf, ergebnisse) {
+  const c = lauf.chat;
+  if (!c.auto) return null;
+  const echt = ergebnisse.filter(b => !b._ui?.abgelehnt && b._ui?.kurz !== 'gestoppt');
+  if (!echt.length) return null;
+  lauf.fehlerFolge = echt.some(b => b.is_error) ? (lauf.fehlerFolge || 0) + 1 : 0;
+  const i = AUTO_STUFEN.indexOf(c.denken);
+  if (lauf.fehlerFolge < HOCH_NACH || i < 0 || i >= AUTO_STUFEN.length - 1) return null;
+  lauf.fehlerFolge = 0; c.denken = AUTO_STUFEN[i + 1];
+  agent.melden(c.id, { art: 'auto', stufe: c.denken, hoch: true });
+  return { type: 'text', text: tx`[Denkstufe automatisch auf ${c.denken} erhoeht: ${HOCH_NACH} Schritte hintereinander sind fehlgeschlagen. Denk gruendlicher nach, warum, und versuch es dann anders statt gleich.]`, _anzeige: tx`Denkstufe auf ${c.denken} erhöht (${HOCH_NACH} Fehler hintereinander)` };
 }
 
 function nochmalDenken(lauf) { lauf.faellig = true; lauf.runde = RUNDEN[lauf.chat.denken] - 1; lauf.ohneNotiz = 0; }

@@ -25,6 +25,7 @@ const ZUSATZ = tx('Kaufen, Senden und Löschen auf Webseiten fragt in jeder Stuf
 
 // wort = was das Modell gesagt bekommt. Nur wenn es wechselt, muss das Gespraech neu eingelesen werden.
 const LEVEL = [
+  ['auto', 'Auto', tx('Qwen wählt bei jeder Nachricht selbst die passende Stufe (dauert etwa 1 s). Wechselt sie, liest es das Gespräch einmal neu ein.'), null],
   ['aus', tx('Aus'), tx('Antwortet sofort. Schnell, macht aber mehr Fehler.'), 'aus'],
   ['low', 'Low', tx('Fasst sich kurz. Höchstens 1.000 Tokens Nachdenken je Schritt.'), 'low'],
   ['medium', 'Medium', tx('Denkt wie High, hört aber nach 2.500 Tokens auf.'), 'high'],
@@ -32,7 +33,9 @@ const LEVEL = [
   ['xhigh', 'xHigh', tx('Prüft gründlicher. Höchstens 24.000 Tokens.'), 'xhigh'],
   ['max', 'Max', tx('Denkt wie xHigh, darf aber bis 48.000 Tokens gehen. Das können viele Minuten sein.'), 'xhigh']
 ];
-const denkLevel = () => LEVEL.find(l => l[0] === (chat?.denken ?? einst.denken)) || LEVEL[3];
+const denkLevel = () => LEVEL.find(l => l[0] === (chat?.denken ?? einst.denken)) || LEVEL[4];
+const denkAuto = () => chat ? !!chat.auto : einst.denken === 'auto';
+const denkName = () => denkAuto() && chat ? `Auto (${denkLevel()[1]})` : denkLevel()[1];
 
 // ---------- Seitenleiste ----------
 function listeZeigen() {
@@ -215,7 +218,7 @@ function kopfZeigen() {
   const o = $('#ordner'); o.textContent = chat?.projekt ? name(chat.ordner) : tx('Ohne Projekt'); o.title = chat?.ordner || tx('Projektordner wählen');
   const i = Math.max(0, STUFEN.findIndex(s => s[0] === (chat?.modus || einst.modus))); $('#stufe span').textContent = STUFEN[i][1]; $('#stufe').dataset.n = i + 1; $('#stufe').querySelectorAll('i').forEach((x, n) => x.classList.toggle('an', n <= i));
   const f = fremdesModell(); $('#modell').textContent = f ? f.name : 'Qwen4'; $('#modell').classList.toggle('cloud', !!f?.cloud); $('#modell').title = f ? `${f.modell}${f.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}` : tx('Qwen4 35B auf diesem PC');
-  const u = chat?.ultra; $('#denken').textContent = u ? `${denkLevel()[1]} + Ultracode` : tx`Denken: ${denkLevel()[1]}`; $('#denken').classList.toggle('ultra', !!u);
+  const u = chat?.ultra; $('#denken').textContent = u ? `${denkName()} + Ultracode` : tx`Denken: ${denkName()}`; $('#denken').classList.toggle('ultra', !!u);
 }
 function planZeigen(frisch) {
   const p = $('#plan'), t = chat?.todos || []; p.hidden = !t.length || (t.every(x => x.status === 'fertig') && !arbeitet()); if (p.hidden) return;
@@ -254,9 +257,10 @@ window.qwen.bei('ereignis', (id, e) => {
   if (e.art === 'kopf') { const i = chats.findIndex(c => c.id === id); if (i >= 0) chats[i] = e.kopf; else chats.unshift(e.kopf); chats.sort((a, b) => b.geaendert - a.geaendert); listeZeigen(); }
   if (id !== chat?.id) return;
   const f = {
-    kopf: () => { Object.assign(chat, { titel: e.kopf.titel, modus: e.kopf.modus, ordner: e.kopf.ordner, projekt: e.kopf.projekt, tokens: e.kopf.tokens, grenze: e.kopf.grenze }); if (!$('#titel').isContentEditable) kopfZeigen(); },
+    kopf: () => { Object.assign(chat, { titel: e.kopf.titel, modus: e.kopf.modus, ordner: e.kopf.ordner, projekt: e.kopf.projekt, tokens: e.kopf.tokens, grenze: e.kopf.grenze, denken: e.kopf.denken ?? chat.denken, auto: e.kopf.auto ?? chat.auto }); if (!$('#titel').isContentEditable) kopfZeigen(); },
     nachricht: () => { if (e.nachricht.role === 'user') $('.start')?.remove(); else liveWeg(); chat.messages.push(e.nachricht); mit(() => nachrichtZeigen(e.nachricht, true)); },
     zug: () => mit(liveNeu),
+    auto: () => { if (e.stufe) { chat.denken = e.stufe; kopfZeigen(); } },
     strom: () => { if (!live) liveNeu(); if (e.ereignis === 'liest') takt.lesen(e.neu); else if (e.ereignis === 'block') mit(() => liveBlock(e.index, e.typ, e.name)); else { live.b[e.index].text += e.text; takt.zeichen(e.text.length); } },
     stat: () => { chat.tokens = e.tokens; takt.genau(e.stat.tps); kopfZeigen(); },
     stand: () => { standZeigen(e.status); planZeigen(); }, werkzeug: () => schritte.get(e.id)?.classList.add('laeuft'),
@@ -362,8 +366,8 @@ $('#modell').onclick = e => {
 $('#denken').onclick = e => {
   const j = denkLevel(), t = chat?.tokens || 0, u = chat?.ultra;
   // Gemessen liest der Server rund 1.700 Tokens je Sekunde
-  const neu = l => t > 3000 && l[3] !== j[3] ? tx` Wechsel liest das Gespräch einmal neu ein, etwa ${dauer(t / 1.7)}.` : '';
-  menue(e.currentTarget, [...LEVEL.map(l => ({ text: l[1], klein: l[2] + neu(l), an: l === j, tun: () => aendern({ denken: l[0] }) })), null,
+  const neu = l => t > 3000 && l[3] && l[3] !== j[3] ? tx` Wechsel liest das Gespräch einmal neu ein, etwa ${dauer(t / 1.7)}.` : '';
+  menue(e.currentTarget, [...LEVEL.map(l => ({ text: l[1], klein: l[2] + neu(l), an: denkAuto() ? l[0] === 'auto' : l === j, tun: () => aendern({ denken: l[0] }) })), null,
     { text: 'Ultracode', klein: tx('Für schwere Aufgaben: Qwen denkt nach, schreibt die wichtigen Notizen auf und denkt damit weiter, je nach Level bis zu fünfmal. Dauert länger. Gilt nur für dieses Gespräch.') + (j[0] === 'aus' ? tx(' Schaltet das Denken auf High.') : ''), schalter: true, ein: u, tun: () => aendern({ ultra: !u }) }]);
 };
 $('#ordner').onclick = e => {

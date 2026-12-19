@@ -28,7 +28,7 @@ Arnolds Harness reads and edits files, runs commands, searches the web, browses 
 | **Plugins** | Services and programs through the open standard MCP |
 | **Instructions** | Your own rules in `Acode.md`, for everything or per project. It also reads `AGENTS.md` |
 | **Web search** | Exa without sign-in, or Brave, Tavily, Google and SearXNG with your own access |
-| **Thinking levels** | Low to Max, plus Ultracode for hard tasks |
+| **Thinking levels** | Low to Max, plus Ultracode for hard tasks. **Auto** lets Qwen pick the level for each message itself (about 1 s) and raises it one step after three failed steps in a row, up to Max |
 | **Advanced settings** | Engine, model build, VRAM reserve, KV cache, image reader and more, for people who like to tune |
 
 ![The settings with two connected plugins](images/plugins.png)

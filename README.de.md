@@ -28,7 +28,7 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, sur
 | **Plugins** | Dienste und Programme über den offenen Standard MCP |
 | **Anweisungen** | Eigene Regeln in `Acode.md`, für alles oder je Projekt. `AGENTS.md` liest er mit |
 | **Websuche** | Exa ohne Anmeldung, oder Brave, Tavily, Google und SearXNG mit eigenem Zugang |
-| **Denkstufen** | Low bis Max, dazu Ultracode für große Aufgaben |
+| **Denkstufen** | Low bis Max, dazu Ultracode für große Aufgaben. Bei **Auto** wählt Qwen die Stufe für jede Nachricht selbst (etwa 1 s) und geht nach drei fehlgeschlagenen Schritten hintereinander eine Stufe höher, bis Max |
 | **Erweiterte Einstellungen** | Engine, Modellfassung, VRAM-Reserve, KV-Cache, Bildleser und mehr, für alle, die gern schrauben |
 
 ![Die Einstellungen mit zwei verbundenen Plugins](images/plugins.png)
