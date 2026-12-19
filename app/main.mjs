@@ -11,7 +11,7 @@ import { gesundheit } from './kern/modell.mjs';
 import * as A from './kern/agent.mjs';
 import * as S from './kern/strata.mjs';
 import * as U from './kern/update.mjs';
-import { rueckgaengig, hintergrundBeenden } from './kern/werkzeuge.mjs';
+import { rueckgaengig, hintergrundBeenden, modellHaken } from './kern/werkzeuge.mjs';
 import { browser, schnittstelle, kopplungscode } from './kern/browser.mjs';
 import { whatsapp } from './kern/whatsapp.mjs';
 import { anhang } from './kern/dateien.mjs';
@@ -23,6 +23,7 @@ import * as mail from './kern/postfach.mjs';
 import * as suche from './kern/suche.mjs';
 import * as tresor from './kern/tresor.mjs';
 import * as anbieter from './kern/anbieter.mjs';
+import * as K from './kern/klickmodell.mjs';
 import * as IB from './kern/innenbrowser.mjs';
 import * as C from './kern/computer.mjs';
 
@@ -202,6 +203,14 @@ C.haken.foto = async ({ x, y, w, h, breite, hoehe, vergroessern = 1, datei }) =>
   fs.writeFileSync(datei, Buffer.from(png));
   return { w: zw, h: zh, faktor: f };
 };
+// Werkzeug Entladen: Qwen gibt Grafikkarte und RAM frei, solange ein grosses Programm laeuft, und kommt danach mit denselben Einstellungen zurueck
+modellHaken.entladen = async chat => {
+  if (chat.modell && chat.modell !== anbieter.STRATA) return { weg: false, grund: tx('Dieses Modell läuft nicht auf der Grafikkarte, es bleibt geladen.') };
+  if (S.lage.art !== 'an') return { weg: false, grund: tx('Qwen war nicht geladen.') };
+  if (A.laufende().length > 1) return { fehler: tx('Ein anderes Gespräch arbeitet gerade mit Qwen. Entladen geht erst, wenn nur dieses läuft.') };
+  K.stoppen(); await S.stoppen(); serverPruefen().catch(() => {});
+  return { weg: true, laden: async () => { try { await S.starten({ tief: false }); } catch (e) { hinweis(tx('Qwen ist nach dem Entladen nicht wieder gestartet'), e.message); throw e; } finally { serverPruefen().catch(() => {}); } } };
+};
 if (process.env.QWEN_TESTHAKEN) globalThis.testHaken = { C, A };   // nur fuer Tests von aussen
 const unterwegs = lauf => whatsapp.fern || lauf.von === 'whatsapp';
 A.agent.frage = (lauf, f) => {
@@ -329,11 +338,11 @@ const BROWSER = {
 const browserExe = art => BROWSER[art]?.pfade.map(([v, p]) => process.env[v] && path.join(process.env[v], ...p.split('/'))).find(p => p && fs.existsSync(p)) || null;
 
 // ---------- Einstellungen ----------
-const oeffentlich = () => ({ ...Object.fromEntries(['sprache', 'modus', 'onlydelOk', 'browserGefragt', 'ctx', 'tiefTrim', 'waMeldung', 'zuletzt', 'meldungen', 'aussehen', 'schrift', 'sendenMit', 'claudeMd', 'regeln', 'suche', 'computer', 'computerVerkleinern'].map(k => [k, einst[k]])), computerDa: process.platform === 'win32', denken: A.level(einst.denken), modelle: anbieter.alle(), standardModell: anbieter.standard(), mail: einst.mail.map(({ id, adresse, server }) => ({ id, adresse, server })) });
+const oeffentlich = () => ({ ...Object.fromEntries(['sprache', 'modus', 'onlydelOk', 'browserGefragt', 'ctx', 'tiefTrim', 'waMeldung', 'zuletzt', 'meldungen', 'aussehen', 'schrift', 'sendenMit', 'claudeMd', 'regeln', 'suche', 'computer', 'computerVerkleinern', 'computerPlaner', 'klickmodell'].map(k => [k, einst[k]])), computerDa: process.platform === 'win32', klickmodellDa: K.vorhanden(), denken: A.level(einst.denken), modelle: anbieter.alle(), standardModell: anbieter.standard(), mail: einst.mail.map(({ id, adresse, server }) => ({ id, adresse, server })) });
 const CLAUDE = path.join(os.homedir(), '.claude', 'CLAUDE.md');
 const suchArten = () => Object.entries(suche.ARTEN).map(([id, a]) => ({ id, name: a.name, info: a.info, schluessel: !!a.schluessel, frei: !!a.frei, feld: a.id, seite: a.seite, hat: tresor.hat('suche:' + id) }));
 // Was die Oberflaeche aendern darf, und in welcher Form
-const PRUEF = { computer: v => typeof v === 'boolean', computerVerkleinern: v => typeof v === 'boolean', standardModell: v => anbieter.gueltig(v), modus: v => MODI.includes(v), denken: v => ['aus', 'low', 'medium', 'high', 'xhigh', 'max'].includes(v), ctx: v => S.kontextOk(v), tiefTrim: v => typeof v === 'boolean', meldungen: v => typeof v === 'boolean', onlydelOk: v => typeof v === 'boolean', browserGefragt: v => v === true, claudeMd: v => typeof v === 'boolean', aussehen: v => ['system', 'dark', 'light'].includes(v), schrift: v => v >= 80 && v <= 175, sendenMit: v => ['enter', 'strg'].includes(v), waMeldung: v => ['weg', 'aus'].includes(v),
+const PRUEF = { computer: v => typeof v === 'boolean', computerVerkleinern: v => typeof v === 'boolean', computerPlaner: v => typeof v === 'boolean', klickmodell: v => typeof v === 'boolean', standardModell: v => anbieter.gueltig(v), modus: v => MODI.includes(v), denken: v => ['aus', 'low', 'medium', 'high', 'xhigh', 'max'].includes(v), ctx: v => S.kontextOk(v), tiefTrim: v => typeof v === 'boolean', meldungen: v => typeof v === 'boolean', onlydelOk: v => typeof v === 'boolean', browserGefragt: v => v === true, claudeMd: v => typeof v === 'boolean', aussehen: v => ['system', 'dark', 'light'].includes(v), schrift: v => v >= 80 && v <= 175, sendenMit: v => ['enter', 'strg'].includes(v), waMeldung: v => ['weg', 'aus'].includes(v),
   regeln: v => Array.isArray(v) && v.length <= 200 && v.every(r => ['erlauben', 'verbieten'].includes(r.art) && ['befehl', 'seite'].includes(r.ziel) && typeof r.muster === 'string' && r.muster.trim() && r.muster.length < 300) };
 async function groesse(d) { let n = 0; for (const e of await fs.promises.readdir(d, { withFileTypes: true, recursive: true }).catch(() => [])) if (e.isFile()) n += (await fs.promises.stat(path.join(e.parentPath, e.name)).catch(() => ({ size: 0 }))).size; return n; }
 const sicher = async (message, detail, ja) => (await dialog.showMessageBox(fenster, { type: 'warning', message, detail, buttons: [ja, tx('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true })).response === 0;
@@ -419,7 +428,7 @@ app.on('second-instance', fensterAuf);
 app.on('window-all-closed', () => {});                        // im Tray weiterlaufen
 app.on('before-quit', () => { beenden = true; });
 let aufgeraeumt = false;
-app.on('will-quit', e => { if (aufgeraeumt) return; e.preventDefault(); aufgeraeumt = true; A.laufende().forEach(l => A.stoppen(l.chat.id)); C.beenden(); einstSpeichern(); setTimeout(async () => {
+app.on('will-quit', e => { if (aufgeraeumt) return; e.preventDefault(); aufgeraeumt = true; A.laufende().forEach(l => A.stoppen(l.chat.id)); C.beenden(); K.stoppen(); einstSpeichern(); setTimeout(async () => {
   await Promise.race([Promise.all([hintergrundBeenden(), mcp.alleTrennen()]).catch(() => {}), new Promise(r => setTimeout(r, 6000))]);
   if (S.lage.gestartet) await S.stoppen().catch(() => {});       // was die App gestartet hat, beendet sie auch
   if (neustart || GEPACKT) await U.einspielen(neustart).catch(() => {});

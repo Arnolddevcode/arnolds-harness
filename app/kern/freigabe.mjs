@@ -58,6 +58,7 @@ export function regel(name, input) {
 
 // Ergebnis: { e: 'allow' | 'ask' | 'deny', grund, merken }   merken = Schluessel fuer "in diesem Chat immer erlauben"
 export async function pruefen(chat, name, input, info = {}) {
+  if (name === 'Entladen') return pruefen(chat, 'PowerShell', { command: String(input.befehl || '') }, info);   // gleiche Regeln wie jeder Befehl
   const ask = (grund, merken) => merken && chat.erlaubt?.includes(merken) ? { e: 'allow' } : { e: 'ask', grund, merken };
   const modus = chat.modus;
   const datei = input.file_path && path.resolve(chat.ordner, input.file_path);
@@ -78,9 +79,9 @@ export async function pruefen(chat, name, input, info = {}) {
     return ask(`${i.server}: ${wort}`, 'mcp:' + name);
   }
 
-  if (name === 'Computer') {
+  if (name === 'Computer' || name === 'PcAuftrag') {
     // Schauen ist frei. Steuern: in Onlydel frei (Wunsch des Nutzers), sonst einmal fragen und fuer dieses Gespraech merken
-    if (!STEUERT.has(input.aktion)) return { e: 'allow' };
+    if (name === 'Computer' && !STEUERT.has(input.aktion)) return { e: 'allow' };
     if (modus === 'onlydel') return { e: 'allow' };
     return ask(tx('Maus und Tastatur übernehmen. Das Modell kann dann alles bedienen, was du auch bedienen kannst. Mit Esc beendest du es jederzeit.'), 'computer');
   }

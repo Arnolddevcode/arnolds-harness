@@ -10,6 +10,7 @@ import { spawn, execFile } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { SYSTEM, GEPACKT, QWEN, TMP, einst, einstSpeichern, lesenJson, schreibenJson } from './konfig.mjs';
+import * as klick from './klickmodell.mjs';
 
 const PORT = new URL(QWEN).port, SYS32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 // Fest eingetragen und geprueft. Eine neue Strata-Version kommt mit einem App-Update, nachdem sie hier getestet wurde.
@@ -250,6 +251,8 @@ async function speicherHinweis(o) {
   const t = await ruf(path.join(SYS32, 'reg.exe'), ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Memory Management', '/v', 'PagingFiles']);
   return auslagerungKlein(t) ? (/[.!?]\s*$/.test(lage.fehlerZeile || '') ? ' ' : '. ') + tx('Bei AMD-Karten hilft oft eine größere Auslagerungsdatei: Drück Windows + R, gib SystemPropertiesPerformance ein, dann Erweitert, Ändern. Schalte „Automatisch verwalten“ aus, trag bei „Benutzerdefinierte Größe“ zweimal 65536 ein, klick auf Festlegen und starte Windows neu.') : '';
 }
+// Mit Klick-Modell laesst Qwen Grafikspeicher dafuer frei
+const reserve = e => klick.an() ? Math.max(e.vramReserve || 0, klick.RESERVE) : e.vramReserve;
 export async function starten({ tief = false, einrichten: neu = false, zusatz = [] } = {}) {
   if (kind || abbruch || ['raeumt', 'startet', 'laedt'].includes(lage.art)) return;
   const o = ort(); if (!o) throw new Error(tx('Das Modell ist noch nicht eingerichtet.'));
@@ -271,7 +274,7 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     const e = erweitert();
     const args = ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', kontextOk(einst.ctx) ? einst.ctx : '128k', '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
       ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(e.drafting !== 'standard' ? ['--drafting', e.drafting] : []), ...(e.kv !== 'standard' ? ['--kv', e.kv] : []),
-      ...(e.vramReserve ? ['--set', `vram-reserve-mib=${e.vramReserve}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
+      ...(reserve(e) ? ['--set', `vram-reserve-mib=${reserve(e)}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
     const einmal = () => new Promise((res, rej) => {
       kind = strata(o, args); let rest = '';
       const lies = d => { rest += d; const l = rest.split(/\r?\n|\r/); rest = l.pop(); if (rest.length > 4000) rest = ''; l.filter(x => x.trim()).forEach(deuten); };

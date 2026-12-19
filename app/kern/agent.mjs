@@ -7,7 +7,7 @@ import { anfrage, ServerWeg } from './modell.mjs';
 import { systemPrompt, neuHinweis } from './prompt.mjs';
 import * as skills from './skills.mjs';
 import * as mcp from './mcp.mjs';
-import { werkzeugListe, benutzen, eingabePruefen, bildUebernehmen, geladeneTexte } from './werkzeuge.mjs';
+import { werkzeugListe, benutzen, eingabePruefen, bildUebernehmen, geladeneTexte, AUSFUEHRER_TOOLS, AUSFUEHRER_SYSTEM } from './werkzeuge.mjs';
 import { level, grenze, notizAntwort, RUNDEN, RUNDE_BUDGET, AUFFRISCHEN, ULTRA_START } from './denken.mjs';
 export { level };
 import { pruefen, MODI } from './freigabe.mjs';
@@ -52,7 +52,7 @@ export function neu({ ordner, modus } = {}) {
   chats.set(id, c); schreibenJson(datei(id), c); return c;
 }
 export function loeschen(id) {
-  pruefId(id); stoppen(id); chats.delete(id); fs.rmSync(datei(id), { force: true });
+  pruefId(id); stoppen(id); chats.delete(id); fs.rmSync(datei(id), { force: true }); fs.rmSync(path.join(CHATS, id + '.ausfuehrer.jsonl'), { force: true }); fs.rmSync(path.join(CHATS, id + '.ausfuehrer.jsonl'), { force: true });
   for (const d of [BILDER, SICHERUNG, ANHAENGE]) fs.rmSync(path.join(d, id), { recursive: true, force: true });
   // Die Ablage nur entfernen, wenn sie leer ist: darin koennen Ergebnisse liegen
   try { fs.rmdirSync(path.join(ABLAGE, id)); } catch {}
@@ -215,6 +215,10 @@ async function schleife(lauf) {
     if (laenge(c) > grenze(kontextVon(c), c.denken) && c.messages.length > 1) await zusammenfassen(lauf);
     // Ultracode: in diesem Schritt nach dem Denken die Notizen verlangen?
     const ultra = !!c.ultra && c.denken !== 'aus', notieren = ultra && lauf.faellig;
+    // Mitten in der PC-Steuerung (letzte Ergebnisse nur von Computer/PcAuftrag): Denken pro Zug begrenzen. Der erste Plan nach der
+    // Nutzer-Nachricht hat volle Zeit. Das Denkwort bleibt gleich, also kein neues Einlesen. Gemessen: bis 72 s Denken pro Zug auf xhigh.
+    const vorher = c.messages.at(-1), pcZug = !zielVon(c) && c.denken !== 'aus' && vorher?.role === 'user' && Array.isArray(vorher.content) && vorher.content.some(b => b.type === 'tool_result')
+      && vorher.content.filter(b => b.type === 'tool_result').every(b => ['Computer', 'PcAuftrag'].includes(werkzeugName(c, b.tool_use_id)));
     if (notieren) {
       lauf.runde++;
       const l = c.messages.at(-1);
@@ -225,7 +229,7 @@ async function schleife(lauf) {
     lauf.strom = { bloecke: [], liest: null }; senden({ art: 'zug' });
     const t0 = Date.now(); let tErst = 0, r;
     try {
-      r = await anfrage({ system: lauf.system, tools: werkzeugListe(c), messages: c.messages, denken: c.denken, frei: kontextVon(c) - laenge(c) - 1500, ziel: zielVon(c), signal, zusatz: notieren ? { tool_choice: { type: 'tool', name: 'Notizen' }, reasoning_budget_tokens: RUNDE_BUDGET[c.denken] } : {} }, e => {
+      r = await anfrage({ system: lauf.system, tools: werkzeugListe(c), messages: c.messages, denken: c.denken, frei: kontextVon(c) - laenge(c) - 1500, ziel: zielVon(c), signal, zusatz: notieren ? { tool_choice: { type: 'tool', name: 'Notizen' }, reasoning_budget_tokens: RUNDE_BUDGET[c.denken] } : pcZug ? { reasoning_budget_tokens: PC_BUDGET } : {} }, e => {
         if (e.art === 'liest') { e.neu = Math.max(0, e.tokens - (c.tokens || 0)); lauf.strom.liest = e; }
         else {
           if (!tErst) tErst = Date.now();
@@ -249,13 +253,15 @@ async function schleife(lauf) {
     const aufrufe = inhalt.filter(b => b.type === 'tool_use');
     for (const a of aufrufe) { const p = mcp.info(a.name); if (p) { a._plugin = p.server; a._tool = p.tool; } }      // fuer die Anzeige
     if (!inhalt.some(b => b.type !== 'thinking')) {            // nur gedacht, nichts gesagt: einmal anstossen
-      if (lauf.angestossen) inhalt.push({ type: 'text', text: tx('(Das Modell hat keine Antwort geschrieben. Schreib „weiter“, um es erneut zu versuchen.)') });
+      // Qwen schreibt manchmal den Werkzeugaufruf ins Denken (<tool_call> ...): dann gezielt anstossen, bis zu zweimal
+      const imDenken = inhalt.some(b => b.type === 'thinking' && /<tool_call>|<function=/.test(b.thinking || ''));
+      if ((lauf.angestossen || 0) >= 2) inhalt.push({ type: 'text', text: tx('(Das Modell hat keine Antwort geschrieben. Schreib „weiter“, um es erneut zu versuchen.)') });
       else {
-        lauf.angestossen = true; inhalt.push({ type: 'text', text: '...' });
-        c.messages.push({ role: 'assistant', content: inhalt, _versteckt: true }, { role: 'user', content: [{ type: 'text', text: tx('Deine Antwort war leer. Mach mit der Aufgabe weiter oder schreib dein Ergebnis.') }], _versteckt: true });
+        lauf.angestossen = (lauf.angestossen || 0) + 1; inhalt.push({ type: 'text', text: '...' });
+        c.messages.push({ role: 'assistant', content: inhalt, _versteckt: true }, { role: 'user', content: [{ type: 'text', text: imDenken ? tx('Dein Werkzeugaufruf stand nur in deinem Denken und wurde nicht ausgefuehrt. Schick ihn jetzt als echten Werkzeugaufruf.') : tx('Deine Antwort war leer. Mach mit der Aufgabe weiter oder schreib dein Ergebnis.') }], _versteckt: true });
         continue;
       }
-    } else lauf.angestossen = false;
+    } else lauf.angestossen = 0;
     const _bilder = [];                                        // Bilder, die der Nutzer sehen soll (SENDEBILD-Zeilen)
     for (const b of inhalt) if (b.type === 'text') for (const m of b.text.matchAll(/^\s*SENDEBILD:\s*(.+?)\s*$/gim)) { try { _bilder.push(bildUebernehmen(c, path.resolve(c.ordner, m[1].replace(/^["'`]|["'`]$/g, ''))).datei); } catch {} }
     anhaengen(c, { role: 'assistant', content: inhalt, _zeit: Date.now(), _stat, ...(_bilder.length ? { _bilder } : {}) });
@@ -299,7 +305,7 @@ function notiert(lauf, erkenntnisse, offen) {
   return notizAntwort(offen, lauf.faellig);
 }
 
-async function einWerkzeug(lauf, a, senden) {
+async function einWerkzeug(lauf, a, senden, extra = {}) {
   const c = lauf.chat, signal = lauf.ab.signal, t0 = Date.now();
   const falsch = eingabePruefen(a.name, a.input, c); if (falsch) return { inhalt: tx('Fehler: ') + falsch, fehler: true, kurz: tx('falscher Aufruf') };
   // Kleine Modelle drehen sich manchmal im Kreis: derselbe Aufruf mit demselben Ergebnis wird gemeldet, dann gestoppt
@@ -324,13 +330,59 @@ async function einWerkzeug(lauf, a, senden) {
     if (w.merken && f.merken) (c.erlaubt ||= []).push(f.merken);
     await platz(lauf); stand(lauf, 'arbeitet');
   } else if (f.e === 'deny') return { inhalt: f.grund, fehler: true, abgelehnt: true, kurz: 'abgelehnt' };
-  const erg = await benutzen(a.name, a.input, { chat: c, signal, geheim, vorbereitet: info.vorbereitet, notiert: (e, o) => notiert(lauf, e, o),
+  const erg = await benutzen(a.name, a.input, { ...extra, chat: c, signal, geheim, vorbereitet: info.vorbereitet, notiert: (e, o) => notiert(lauf, e, o),
+    ausfuehrer: extra.imAusfuehrer ? undefined : auftrag => ausfuehrer(lauf, auftrag, t => senden({ art: 'werkzeug_teil', id: a.id, text: t.slice(-4000) })),
     teil: t => senden({ art: 'werkzeug_teil', id: a.id, text: t.slice(-4000) }),
     fragen: async (frage, optionen) => { const w = await fragen(lauf, { typ: 'frage', frage, optionen }); await platz(lauf); return w.text || (w.ja ? 'Ja' : tx('Keine Antwort')); } });
   const sig = JSON.stringify(erg.inhalt).slice(0, 3000), gleich = alt.sig === sig;
   lauf.gleich.set(schluessel, { sig, zahl: gleich ? alt.zahl + 1 : 1 });
   if (gleich && alt.zahl >= 2 && typeof erg.inhalt === 'string') erg.inhalt += tx('\n[Hinweis: Derselbe Aufruf brachte schon dasselbe Ergebnis. Aendere den Ansatz.]');
   erg.dauer = Date.now() - t0; return erg;
+}
+
+// ---------- Ausfuehrer fuer die PC-Steuerung ----------
+// Ein eigenes, kurzes Gespraech mit fester niedriger Denkstufe (das Denkwort darf innerhalb eines Gespraechs nie wechseln, sonst liest der
+// Server alles neu). Seine Werkzeugaufrufe laufen durch einWerkzeug: Freigaben, Onlydel, Esc und Wiederholungs-Bremse gelten wie sonst.
+const AUSF_MAX = 60;
+const PC_BUDGET = 1500;
+// Name des Werkzeugs zu einer tool_use_id (aus der letzten Antwort des Modells)
+function werkzeugName(c, id) { for (let i = c.messages.length - 1; i >= 0 && i >= c.messages.length - 3; i--) { const m = c.messages[i]; if (m.role === 'assistant' && Array.isArray(m.content)) { const b = m.content.find(x => x.type === 'tool_use' && x.id === id); if (b) return b.name; } } return ''; }
+async function ausfuehrer(lauf, { auftrag, schwer }, teil) {
+  const c = lauf.chat, signal = lauf.ab.signal, denken = schwer ? 'medium' : 'low', t0 = Date.now();
+  const msgs = [{ role: 'user', content: [{ type: 'text', text: tx`Auftrag vom Planer:\n${auftrag}` }] }], zeilen = [];
+  const zeigen = z => { zeilen.push(z); teil(zeilen.join('\n')); };
+  const protokoll = path.join(CHATS, c.id + '.ausfuehrer.jsonl');
+  let letztesBild = null, schritte = 0, letzterText = '';
+  const bericht = (stand, text) => {
+    try { fs.appendFileSync(protokoll, JSON.stringify({ zeit: t0, denken, auftrag, stand, text, messages: msgs }) + '\n'); } catch { }
+    const kopfzeile = tx`[Ausfuehrer, Stufe ${denken === 'low' ? 'Low' : 'Medium'}, ${schritte} Aktionen, ${Math.round((Date.now() - t0) / 1000)} s] Stand: ${stand}`;
+    return { inhalt: [{ type: 'text', text: kopfzeile + '\n' + (text || tx('(kein Bericht)')) }, ...(letztesBild ? [letztesBild] : [])], fehler: stand !== 'fertig', kurz: stand };
+  };
+  zeigen(tx`Ausfuehrer startet (${denken === 'low' ? 'Low' : 'Medium'})`);
+  for (let i = 0; i < AUSF_MAX; i++) {
+    signal.throwIfAborted(); await platz(lauf);
+    const r = await anfrage({ ziel: zielVon(c), system: AUSFUEHRER_SYSTEM(), tools: AUSFUEHRER_TOOLS, messages: msgs, denken, signal });
+    const inhalt = r.inhalt.filter(b => b.type !== 'text' || b.text.trim());
+    msgs.push({ role: 'assistant', content: inhalt.length ? inhalt : [{ type: 'text', text: '...' }] });
+    const text = inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
+    if (text) { letzterText = text; zeigen('» ' + text.slice(0, 240)); }
+    const aufrufe = inhalt.filter(b => b.type === 'tool_use');
+    if (!aufrufe.length) return bericht(tx('fertig'), text);
+    const erg = [];
+    for (const a of aufrufe) {
+      if (a.name === 'Melden') { zeigen(tx`Meldet: ${a.input.stand}`); return bericht(a.input.stand === 'fest' ? tx('fest') : tx('fertig'), String(a.input.bericht || '') + (a.input.frage ? tx('\nFrage: ') + a.input.frage : '')); }
+      if (a.name !== 'Computer') { erg.push({ type: 'tool_result', tool_use_id: a.id, content: tx('Es gibt nur Computer und Melden.'), is_error: true }); continue; }
+      const e = await einWerkzeug(lauf, a, () => {}, { imAusfuehrer: true });
+      schritte += a.input.aktion === 'schritte' && Array.isArray(a.input.schritte) ? a.input.schritte.length : 1;
+      const bilder = Array.isArray(e.inhalt) ? e.inhalt.filter(b => b.type === 'bild') : []; if (bilder.length) letztesBild = bilder.at(-1);
+      zeigen(`${e.fehler ? '✗' : '✓'} ${a.input.aktion}${a.input.text ? ' „' + String(a.input.text).slice(0, 40) + '“' : ''}${e.fehler ? ': ' + String(typeof e.inhalt === 'string' ? e.inhalt : '').slice(0, 120) : ''}`);
+      if (e.abgelehnt) return bericht(tx('abgelehnt'), typeof e.inhalt === 'string' ? e.inhalt : '');
+      if (typeof e.inhalt === 'string' && /Esc beendet/.test(e.inhalt)) return bericht(tx('gestoppt'), e.inhalt);
+      erg.push({ type: 'tool_result', tool_use_id: a.id, content: e.inhalt, ...(e.fehler ? { is_error: true } : {}) });
+    }
+    msgs.push({ role: 'user', content: erg });
+  }
+  return bericht(tx('abgebrochen'), tx`Nach ${AUSF_MAX} Runden nicht fertig. Zuletzt: ${letzterText}`);
 }
 
 // Wird das Gespraech zu lang, fasst das Modell es zusammen. Die alten Nachrichten bleiben im Fenster sichtbar.

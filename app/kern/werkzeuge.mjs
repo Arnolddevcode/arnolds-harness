@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { nativeImage } from 'electron';
-import { BILDER, SICHERUNG, ANHAENGE, TMP, WERKZEUGE, GEPACKT, kuerzen, einstSpeichern, gesperrt, befehlGesperrt } from './konfig.mjs';
+import { BILDER, SICHERUNG, ANHAENGE, TMP, WERKZEUGE, GEPACKT, einst, kuerzen, einstSpeichern, gesperrt, befehlGesperrt } from './konfig.mjs';
 import { htmlText } from './html.mjs';
 import { suchen as websuche } from './suche.mjs';
 import { ENDUNG, dateiText } from './dateien.mjs';
@@ -23,7 +23,7 @@ const spaet = d => ({ ...d, defer_loading: true });
 const t = (name, description, properties, required = []) => ({ name, description, input_schema: { type: 'object', properties, required } });
 
 export const DEFS = [
-  t('ToolSearch', tx('Sucht weitere Werkzeuge und laedt sie, danach kannst du sie aufrufen. Nicht geladen sind: Browser steuern (oeffnen, lesen, klicken, tippen, scrollen, Screenshot im Browser der App oder im Browser des Nutzers), den ganzen PC steuern (Bildschirmfoto, Maus, Tastatur, Programme bedienen), Referenzbilder suchen, Bild in Ausschnitte zerlegen, Werkzeuge der verbundenen Plugins (MCP), Skills und Plugins suchen und installieren.'), { suche: s(tx('was du tun willst, z.B. "browser" oder "referenzbilder"')) }, ['suche']),
+  t('ToolSearch', tx('Sucht weitere Werkzeuge und laedt sie, danach kannst du sie aufrufen. Nicht geladen sind: Browser steuern (oeffnen, lesen, klicken, tippen, scrollen, Screenshot im Browser der App oder im Browser des Nutzers), den ganzen PC steuern (Bildschirmfoto, Maus, Tastatur, Programme bedienen), Referenzbilder suchen, Bild in Ausschnitte zerlegen, dich selbst entladen fuer grosse Programme wie Blender oder Spiele, Werkzeuge der verbundenen Plugins (MCP), Skills und Plugins suchen und installieren.'), { suche: s(tx('was du tun willst, z.B. "browser" oder "referenzbilder"')) }, ['suche']),
   t('Notizen', tx('Nur im Ultracode: haelt fest, was beim Nachdenken herauskam. Deine Gedanken werden danach verworfen, nur die Notizen bleiben. Schreibe sie so konkret, dass du damit weiterarbeiten kannst (Zahlen, Namen, Gruende, verworfene Wege).'), { erkenntnisse: { type: 'array', items: { type: 'string' }, description: tx('alles, was du jetzt weisst oder entschieden hast: Loesungsweg, Formeln, Grenzfaelle, Gruende. Ein Punkt je Satz') }, offen: { type: 'array', items: { type: 'string' }, description: tx('hoechstens 4 echte Fragen, die du noch nicht beantwortet hast. Entschiedenes gehoert in erkenntnisse. Leer, wenn nichts offen ist') } }, ['erkenntnisse', 'offen']),
   t('Read', tx('Liest eine Textdatei (mit Zeilennummern), PDF, Word, Excel, PowerPoint und E-Mail (.eml) oder zeigt ein Bild (PNG, JPG). Grosse Dateien mit offset und limit in Teilen lesen.'), { file_path: s(tx('Pfad, absolut oder relativ zum Arbeitsordner')), offset: n(tx('erste Zeile, ab 1')), limit: n(tx('Anzahl Zeilen, Standard 1500')) }, ['file_path']),
   t('Write', tx('Schreibt eine ganze Datei (neu oder ueberschreiben). Eine vorhandene Datei vorher mit Read lesen.'), { file_path: s(tx('Pfad')), content: s(tx('vollstaendiger Inhalt')) }, ['file_path', 'content']),
@@ -47,13 +47,23 @@ export const DEFS = [
   spaet(t('Computer', tx('Steuert den ganzen PC wie ein Mensch: Bildschirmfoto, Maus, Tastatur, Fenster. Punkte x,y gehen von 0 bis 1000 im letzten Bildschirmfoto (0,0 oben links). Mehrere Aktionen am Stueck mit aktion schritte, danach kommt automatisch ein neues Foto.'), {
     aktion: s(tx('was tun'), { enum: ['bild', 'zoom', 'klick', 'doppelklick', 'dreifachklick', 'rechtsklick', 'mittelklick', 'bewegen', 'ziehen', 'scrollen', 'tippen', 'taste', 'fenster', 'fokus', 'elemente', 'bildschirme', 'warten', 'schritte'] }),
     x: n(tx('0 bis 1000, links nach rechts')), y: n(tx('0 bis 1000, oben nach unten')), x2: n(tx('Ziel beim Ziehen')), y2: n(tx('Ziel beim Ziehen')),
+    ziel: s(tx('statt x,y: Name des Elements genau wie bei aktion elemente, z.B. "Rechteck" oder "Rot". Mit Klick-Modell auch eine kurze englische Beschreibung, z.B. "red color in the palette"')),
     text: s(tx('Text zum Tippen (\\n = Enter)')), taste: s(tx('Taste oder Kombination, z.B. "enter", "ctrl+s", "alt+tab", "win"')), tasten: s(tx('beim Klicken oder Scrollen gehaltene Tasten, z.B. "ctrl"')),
     richtung: s(tx('beim Scrollen'), { enum: ['oben', 'unten', 'links', 'rechts'] }), menge: n(tx('Scroll-Schritte oder Tasten-Wiederholungen')),
     bereich: { type: 'array', items: { type: 'integer' }, description: tx('bei zoom: [x1, y1, x2, y2] von 0 bis 1000, zeigt diesen Ausschnitt groesser') },
+    bereiche: { type: 'array', items: { type: 'array', items: { type: 'integer' } }, description: tx('bei zoom: bis zu 4 Ausschnitte auf einmal, z.B. [[0,40,300,110],[300,40,600,110]]. Spart Zuege.') },
     titel: s(tx('bei fokus und elemente: Teil des Fenstertitels (elemente ohne titel: Fenster vorne)')), bildschirm: n(tx('bei bild: Nummer des Bildschirms, siehe bildschirme')), sekunden: n(tx('bei warten')),
     bild: b(tx('danach ein Bildschirmfoto zeigen')),
     schritte: { type: 'array', items: { type: 'object' }, description: tx('bei schritte: Liste von Aktionen mit denselben Feldern, z.B. [{"aktion":"klick","x":500,"y":300},{"aktion":"tippen","text":"Hallo"}]') }
   }, ['aktion'])),
+  spaet(t('Entladen', tx('Gibt Grafikkarte und RAM frei fuer ein grosses Programm (z.B. Blender, ein Spiel, ein Render): entlaedt dich selbst, fuehrt den PowerShell-Befehl aus, wartet bis er fertig ist und laedt dich danach wieder. Waehrend er laeuft, kannst du nichts tun. Der Befehl muss warten, bis das Programm fertig ist, z.B. & "C:\\Programme\\Blender\\blender.exe" -b szene.blend -a oder Start-Process blender.exe -Wait.'), {
+    befehl: s(tx('PowerShell-Befehl, der das Programm startet und auf sein Ende wartet')), max_minuten: n(tx('hoechstens so lange warten, Standard 60, hoechstens 480'))
+  }, ['befehl'])),
+  spaet(t('PcAuftrag', tx('Fuehrt eine Aufgabe am PC aus. Weisst du schon, wo du klicken musst: gib schritte als fertige Aktionsliste, die App fuehrt sie am Stueck ohne Nachdenken aus und zeigt dir danach ein Foto zum Pruefen. Sonst gib nur auftrag: dann uebernimmt der Ausfuehrer (dasselbe Modell mit wenig Nachdenken) und meldet sich mit Bericht und Foto.'), {
+    schritte: { type: 'array', items: { type: 'object' }, description: tx('Aktionsliste wie bei Computer aktion schritte, Punkte 0 bis 1000 im letzten Foto, z.B. [{"aktion":"klick","x":120,"y":80},{"aktion":"ziehen","x":300,"y":400,"x2":600,"y2":650},{"aktion":"tippen","text":"Hallo"}]. Hoechstens 30.') },
+    auftrag: s(tx('Genauer Auftrag: Ziel, welches Fenster oder Programm, die Schritte in Reihenfolge, woran man sieht, dass es geklappt hat, und was er nicht tun darf')),
+    schwer: b(tx('true bei kniffligen Aufgaben (Zeichnen, viele Fenster, unbekannte Oberflaeche): dann denkt er etwas mehr'))
+  }, [])),
   t('Screenshot', tx('Macht Screenshots und zeigt sie dir: von einer Webseite/HTML-Datei (url), einem laufenden Programm (fenster) oder dem ganzen Bildschirm.'), { url: s(tx('Adresse oder HTML-Datei')), fenster: s(tx('Teil des Fenstertitels')), bildschirm: b(tx('ganzer Bildschirm')), zeiten: s(tx('Sekunden nach dem Start, z.B. "0.5,1.5" fuer Animationen')), breite: n(tx('Standard 1280')), hoehe: n(tx('Standard 800')) }),
   spaet(t('ReferenceImages', tx('Laedt Referenzbilder aus der Bildersuche und zeigt sie dir.'), { suche: s(tx('englischer Suchbegriff')), anzahl: n(tx('1 bis 4')) }, ['suche'])),
   t('ImageCompare', tx('Legt dein Ergebnis (links) und die Vorlage (rechts) nebeneinander und zeigt dir das Bild.'), { ergebnis: s(tx('Pfad zu deinem Bild')), vorlage: s(tx('Pfad zur Vorlage')) }, ['ergebnis', 'vorlage']),
@@ -66,6 +76,18 @@ export const DEFS = [
   spaet(t('McpAdd', tx('Richtet einen MCP-Server ein und verbindet ihn. Angaben aus McpSearch uebernehmen. Der Nutzer stimmt zu und traegt Schluessel selbst ein: frage ihn nie im Chat danach.'), { name: s(tx('Anzeigename')), url: s(tx('Adresse des Servers (bei Diensten im Netz)')), befehl: s(tx('Programm (bei Servern auf diesem PC), z.B. npx')), args: { type: 'array', items: { type: 'string' }, description: tx('Argumente fuer das Programm') }, schluessel: { type: 'array', items: { type: 'object', properties: { name: s(tx('Name des Headers oder der Umgebungsvariable')), info: s(tx('was der Nutzer dort eintraegt')) }, required: ['name'] }, description: tx('geheime Angaben, die der Server braucht. Nur Namen, keine Werte') } }, ['name']))
 ];
 const DEF = Object.fromEntries(DEFS.map(d => [d.name, d]));
+// Planer und Ausfuehrer (Einstellung computerPlaner, Standard an): das Hauptmodell schaut nur und plant, gesteuert wird ueber PcAuftrag
+export const planerAn = () => einst.computerPlaner !== false;
+import * as klick from './klickmodell.mjs';
+const KLICK_REGEL = () => tx('Klicken per Name: in normalen Windows-Programmen (Paint, Explorer, Einstellungen, Office ...) zuerst aktion elemente. Bei klick, doppelklick, rechtsklick und bewegen dann statt x,y das Feld ziel mit dem Namen genau wie in der Liste, z.B. {"aktion":"klick","ziel":"Rechteck"} oder "Rot". Die App klickt genau auf dieses Element, auch wenn ein Menue davor aufging. ')
+  + (klick.an() ? tx('Steht das Ziel nicht in der Liste (Web-Apps, WhatsApp, Zeichenflaeche): ziel als kurze ENGLISCHE Beschreibung, z.B. "red color in the palette"; dann sucht ein Klick-Modell die Stelle. ') : '') + tx('Nur zum Zeichnen und Ziehen brauchst du x,y. ');
+const { defer_loading: _x, ...COMPUTER_DIREKT } = DEF.Computer;
+export const AUSFUEHRER_TOOLS = [COMPUTER_DIREKT, t('Melden', tx('Beendet deinen Teil und meldet dem Planer. stand fertig: alles erledigt. stand fest: du kommst nicht weiter oder es sieht anders aus als im Auftrag.'), {
+  stand: s(tx('fertig oder fest'), { enum: ['fertig', 'fest'] }), bericht: s(tx('was du getan hast und was jetzt auf dem Bildschirm zu sehen ist')), frage: s(tx('bei fest: was der Planer klaeren soll'))
+}, ['stand', 'bericht'])];
+const COMPUTER_REGELN = tx('Ablauf: aktion bild, dann handeln, dann wieder schauen. Punkte x,y immer von 0 bis 1000 im letzten Foto. Namen von Knoepfen, Feldern, Dateien und Menues genau lesen: aktion elemente (Text mit Klickpunkten, genauer als das Foto). Kleine Schrift im Bild: aktion zoom mit bereich. Einstellungen von Apps: meist Zahnrad (unten links oder oben rechts), Menue mit drei Punkten oder Strg+Komma; Kopfzeile eines Chats oeffnet nur Kontaktinfos. Mehrere sichere Schritte mit aktion schritte buendeln, das spart Fotos.');
+export const AUSFUEHRER_SYSTEM = () => KLICK_REGEL() + tx('Du bist der Ausfuehrer fuer Maus und Tastatur. Ein Planer hat die Aufgabe schon durchdacht. Du fuehrst sie zuegig aus: kurz denken, handeln. Schick pro Runde moeglichst eine ganze Aktionsliste mit aktion schritte (z.B. klicken, ziehen, tippen), erst danach schaust du auf das Foto. ') + COMPUTER_REGELN
+  + tx(' Passwoerter, PINs und Bezahldaten tippst du nie. Kommst du nach zwei Versuchen nicht weiter, oder sieht es anders aus als im Auftrag: Melden mit stand fest, was du siehst und eine konkrete Frage. Ist alles erledigt: Melden mit stand fertig und kurz, was jetzt zu sehen ist. Schreib in der Sprache des Auftrags.');
 
 // ---------- Werkzeugsuche ----------
 // Wer eins aus der Gruppe braucht, bekommt alle: sie gehoeren zusammen. Neue Werkzeuge: oben mit spaet(...) anlegen und hier eintragen.
@@ -73,14 +95,21 @@ const GRUPPEN = [
   { name: 'Browser', tools: DEFS.filter(d => d.name.startsWith('Browser')).map(d => d.name),
     worte: 'browser edge chrome tab tabs webseite website seite page web url link oeffnen open navigate navigieren klicken click anklicken tippen type eingeben formular form ausfuellen login anmelden angemeldet konto scrollen scroll fill sign account',
     regeln: tx('Ablauf: BrowserOpen, dann BrowserRead (zeigt Text und Elemente mit Nummern wie [12]), dann BrowserClick oder BrowserType mit der Nummer, danach wieder BrowserRead. Nummern gelten nur bis zur naechsten Aenderung der Seite. BrowserScreenshot, wenn das Aussehen wichtig ist.') },
-  { name: tx('Computer steuern'), tools: ['Computer'],
+  { name: tx('Computer steuern'), get tools() { return planerAn() ? ['Computer', 'PcAuftrag'] : ['Computer']; },
     worte: 'computer pc desktop bildschirm screen maus mouse tastatur keyboard klicken click tippen type programm programme app apps anwendung fenster window paint editor explorer einstellungen settings steuern bedienen oeffnen starten druecken taste taskleiste startmenue',
-    regeln: tx('Ablauf: aktion bild, dann handeln, dann wieder schauen. Punkte x,y immer von 0 bis 1000 im letzten Foto. Namen von Knoepfen, Feldern, Dateien und Menues genau lesen: aktion elemente (Text mit Klickpunkten, genauer als das Foto). Kleine Schrift im Bild: aktion zoom mit bereich. Einstellungen von Apps: meist Zahnrad (unten links oder oben rechts), Menue mit drei Punkten oder Strg+Komma; Kopfzeile eines Chats oeffnet nur Kontaktinfos. Mehrere sichere Schritte mit aktion schritte buendeln, das spart Fotos. Programme mit PowerShell und vollem Namen starten, z.B. Start-Process notepad.exe oder mspaint.exe (ohne .exe fragt Windows nach). Nach dem Start einmal warten und fokus aufs Fenster. Passwoerter tippt nur der Nutzer. Maus und Tastatur nur mit diesem Werkzeug steuern, nie mit eigenen Skripten. Zeichnen und Verschieben mit aktion ziehen. Klappt etwas nicht, erst mit zoom genau hinsehen, dann anders klicken.') },
+    get regeln() { return planerAn() ? PLANER_REGELN() : KLICK_REGEL() + tx('Ablauf: aktion bild, dann handeln, dann wieder schauen. Punkte x,y immer von 0 bis 1000 im letzten Foto. Namen von Knoepfen, Feldern, Dateien und Menues genau lesen: aktion elemente (Text mit Klickpunkten, genauer als das Foto). Kleine Schrift im Bild: aktion zoom mit bereich. Einstellungen von Apps: meist Zahnrad (unten links oder oben rechts), Menue mit drei Punkten oder Strg+Komma; Kopfzeile eines Chats oeffnet nur Kontaktinfos. Mehrere sichere Schritte mit aktion schritte buendeln, das spart Fotos. Programme mit PowerShell und vollem Namen starten, z.B. Start-Process notepad.exe oder mspaint.exe (ohne .exe fragt Windows nach). Nach dem Start einmal warten und fokus aufs Fenster. Passwoerter tippt nur der Nutzer. Maus und Tastatur nur mit diesem Werkzeug steuern, nie mit eigenen Skripten. Zeichnen und Verschieben mit aktion ziehen. Klappt etwas nicht, erst mit zoom genau hinsehen, dann anders klicken.'); } },
+  { name: tx('Modell entladen'), tools: ['Entladen'], worte: 'entladen unload vram ram speicher grafikkarte gpu blender render rendern spiel game spielen programm gross schwer freigeben platz',
+    regeln: tx('Nur fuer Programme, die viel Grafikkarte oder RAM brauchen. Den Befehl vorher genau festlegen (Pfad pruefen, z.B. mit Get-Command oder Test-Path): waehrend er laeuft, bist du aus. Danach liest du das Gespraech neu ein, das dauert etwas.') },
   { name: tx('Referenzbilder'), tools: ['ReferenceImages'], worte: 'referenz referenzen referenzbild referenzbilder reference references vorlage vorlagen inspiration photo photos picture pictures look bildersuche image images bild bilder foto fotos design aussehen' },
   { name: tx('Bildausschnitte'), tools: ['ImageCrop'], worte: 'ausschnitt ausschnitte crop zoom vergroessern details detail bild bilder image raster teile zerlegen zerschneiden' },
   { name: tx('Skills und Plugins einrichten'), tools: ['SkillSearch', 'SkillInstall', 'SkillCreate', 'McpSearch', 'McpAdd'], worte: 'skill skills plugin plugins mcp server installieren install einrichten hinzufuegen herunterladen download verbinden connect erweiterung erweitern anbinden anlegen erstellen set setup add create extension find',
     regeln: tx('Skill: SkillSearch, dann SkillInstall mit der Quelle. Plugin: McpSearch, dann McpAdd mit genau diesen Angaben. Danach die neuen Werkzeuge mit ToolSearch laden.') }
 ];
+// Mit Planer: das Hauptmodell (hohe Denkstufe) schaut und plant, der Ausfuehrer (Low oder Medium) klickt. Gemessen: 85 % der Zeit beim
+// Steuern war Nachdenken auf hoher Stufe, fuer jeden einzelnen Klick.
+const PLANER_REGELN = () => KLICK_REGEL() + tx('Du planst, der Ausfuehrer handelt. Selbst darfst du mit Computer nur schauen: bild, zoom, fenster, elemente, bildschirme. Schau dir den Bildschirm an (mehrere Stellen genauer: zoom mit bereiche, alle auf einmal; keine TodoWrite-Liste fuer PC-Aufgaben). Siehst du, wo geklickt werden muss und was dann passiert: gib PcAuftrag mit schritte als ganze Aktionsliste (klicken, ziehen, tippen ... bis zum Ende), danach pruefst du am Foto. Nur wenn die Stellen noch unklar sind: PcAuftrag mit auftrag fuer den Ausfuehrer (Ziel, Fenster, Schritte, woran man Erfolg erkennt, was er nicht tun darf). Programme startest du vorher selbst mit PowerShell und vollem Namen (z.B. Start-Process mspaint.exe). schwer=true nur bei kniffligen Aufgaben. Meldet er fest: sieh dir sein Foto an und gib einen neuen, genaueren Auftrag oder frag den Nutzer. Passwoerter tippt nur der Nutzer.');
+// Die App haengt sich ein (main.mjs): Modell entladen und danach wieder laden
+export const modellHaken = { entladen: null };
 const MCP_MAX = 14;                                           // so viele Werkzeuge eines Plugins kommen auf einmal dazu
 const finde = x => DEF[x] || mcp.defs().find(d => d.name === x);
 const worte = x => String(x).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').match(/[a-z0-9]{3,}/g) || [];
@@ -99,7 +128,7 @@ export function werkzeugSuche(suche) {
 export const geladeneTexte = c => (c.geladen || []).map(x => DEF[x] || c.mcpDefs?.[x]).filter(Boolean).map(d => `<tools>\n${JSON.stringify({ name: d.name, description: d.description, parameters: d.input_schema })}\n</tools>`).join('\n');
 // Was der Server als Werkzeuge bekommt. Beschreibungen geladener Plugin-Werkzeuge haelt das Gespraech selbst fest: so bleibt es auch dann
 // gueltig (und im Cache), wenn das Plugin spaeter aus ist oder sich aendert.
-const AKTIV = () => computer.da() ? DEFS : DEFS.filter(d => d.name !== 'Computer');
+const AKTIV = () => DEFS.filter(d => (d.name !== 'Computer' && d.name !== 'PcAuftrag') || (computer.da() && (d.name === 'Computer' || planerAn())));
 export const werkzeugListe = c => c.mcpDefs ? [...AKTIV(), ...Object.values(c.mcpDefs)] : AKTIV();
 
 class Fehler extends Error {}
@@ -383,11 +412,38 @@ const W = {
     return { inhalt: [{ type: 'text', text: `Tab ${r.tab}: ${r.titel}\n${bild.datei}` }, bild], kurz: tx('1 Bild') };
   },
   async BrowserClose({ tab, wo }, { chat }) { await browser.rufen('schliessen', { tab, wo: woVon(chat, wo, tab) }); if (chat.tab === tab) chat.tab = undefined; return { inhalt: tx('Tab geschlossen.'), kurz: 'zu' }; },
-  async Computer(a, { chat, signal }) {
+  async Computer(a, { chat, signal, imAusfuehrer }) {
+    if (planerAn() && !imAusfuehrer && computer.STEUERT.has(a.aktion)) throw new Fehler(tx('Steuern macht der Ausfuehrer: gib die Aufgabe mit PcAuftrag ab (Werkzeug ist geladen). Selbst darfst du nur schauen: bild, zoom, fenster, elemente, bildschirme.'));
     const r = await computer.ausfuehren(chat, a, signal);
     if (!r.bild) return { inhalt: r.text, kurz: a.aktion };
-    const bild = bildUebernehmen(chat, r.bild); try { fs.unlinkSync(r.bild); } catch { }
-    return { inhalt: [{ type: 'text', text: r.text }, bild], kurz: a.aktion === 'bild' || a.aktion === 'zoom' ? tx('1 Bild') : tx`${a.aktion}, 1 Bild` };
+    const bilder = (r.bilder || [r.bild]).map(p => { const b = bildUebernehmen(chat, p); try { fs.unlinkSync(p); } catch { } return b; });
+    return { inhalt: [{ type: 'text', text: r.text }, ...bilder], kurz: bilder.length > 1 ? tx`${bilder.length} Bilder` : a.aktion === 'bild' || a.aktion === 'zoom' ? tx('1 Bild') : tx`${a.aktion}, 1 Bild` };
+  },
+  async Entladen({ befehl, max_minuten = 60 }, { chat, signal, teil }) {
+    if (befehlGesperrt(befehl)) throw new Fehler(SPERRE());
+    const m = (await modellHaken.entladen?.(chat)) || { weg: false };
+    if (m.fehler) throw new Fehler(m.fehler);
+    const d = psDatei(chat, befehl), t0 = Date.now(), min = Math.min(480, Math.max(1, Number(max_minuten) || 60));
+    teil?.(m.weg ? tx('Modell entladen, Grafikkarte und RAM sind frei. Befehl laeuft...\n') : tx('Befehl laeuft...\n'));
+    let r;
+    try { r = await ausfuehren(d, [], { cwd: chat.ordner, ms: min * 60000, signal, teil }); }
+    finally { fs.rm(d, () => {}); if (m.weg) { teil?.(tx('\nModell wird wieder geladen...')); await m.laden(); } }
+    const text = kuerzen(r.out, 12000).replaceAll(d, tx('Befehl')), dauer = Math.round((Date.now() - t0) / 60000);
+    const kopf = m.weg ? tx`[Modell war ${dauer} min entladen und ist wieder da.]` : (m.grund ? `[${m.grund}]` : '');
+    if (r.grund === 'zeit') return { inhalt: tx`${kopf}\nNach ${min} min abgebrochen.\n${text}`, fehler: true, kurz: tx('Zeit um') };
+    if (r.grund) return { inhalt: tx`${kopf}\nVom Nutzer abgebrochen.\n${text}`, fehler: true, kurz: 'abgebrochen' };
+    return { inhalt: `${kopf}\n${text || tx('(keine Ausgabe)')}${r.code ? `\n[Exit-Code ${r.code}]` : ''}`, fehler: !!r.code, kurz: r.code ? tx`Fehler ${r.code}` : 'ok' };
+  },
+  async PcAuftrag(a, k) {
+    // Fertige Aktionsliste: direkt ausfuehren, ein Foto am Ende. Kein Modell-Aufruf zwischen den Klicks.
+    if (Array.isArray(a.schritte) && a.schritte.length) {
+      const r = await W.Computer({ aktion: 'schritte', schritte: a.schritte, bild: true }, { ...k, imAusfuehrer: true });
+      if (Array.isArray(r.inhalt)) r.inhalt[0] = { type: 'text', text: r.inhalt[0].text + tx('\nPruefe am Foto, ob alles geklappt hat. Wenn nicht: neue Liste oder PcAuftrag mit auftrag.') };
+      return r;
+    }
+    if (!a.auftrag) throw new Fehler(tx('Gib schritte (fertige Aktionsliste) oder auftrag (fuer den Ausfuehrer) an.'));
+    if (!k.ausfuehrer) throw new Fehler(tx('Der Ausfuehrer ist hier nicht verfuegbar.'));
+    return k.ausfuehrer(a);
   },
   async Screenshot({ url, fenster, bildschirm, zeiten, breite, hoehe }, { chat, signal }) {
     const a = ['-Ziel', path.join(chat.ordner, 'screenshots')];

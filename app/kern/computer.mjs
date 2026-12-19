@@ -8,6 +8,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { SYSTEM, TMP, einst } from './konfig.mjs';
+import * as klick from './klickmodell.mjs';
 
 const HAND = process.env.QWEN_HAND || path.join(SYSTEM, 'hand', 'hand.exe');
 const BREITE = 1280, HOEHE = 800;                      // passt zu den ~1024 Bild-Tokens des Bildlesers
@@ -76,7 +77,7 @@ async function waehlen(chat, nrWunsch) {
   return { b, l };
 }
 // Foto: speichert, merkt sich den Bereich fuer spaetere Klicks
-async function foto(chat, { bildschirm, bereich } = {}) {
+async function foto(chat, { bildschirm, bereich, klein } = {}) {
   const { b, l } = await waehlen(chat, bildschirm);
   let x = b.x, y = b.y, w = b.w, h = b.h;
   const zoom = Array.isArray(bereich) && bereich.length === 4;
@@ -88,7 +89,7 @@ async function foto(chat, { bildschirm, bereich } = {}) {
   }
   const ordner = path.join(TMP, 'computer'); fs.mkdirSync(ordner, { recursive: true });
   const datei = path.join(ordner, crypto.randomBytes(5).toString('hex') + '.png');
-  const r = await haken.foto({ x, y, w, h, breite: BREITE, hoehe: HOEHE, datei, vergroessern: zoom ? 3 : 1 });
+  const r = await haken.foto({ x, y, w, h, breite: klein ? 960 : BREITE, hoehe: klein ? 600 : HOEHE, datei, vergroessern: zoom ? 3 : 1 });   // klein: Pruefbild nach Aktionen, liest sich schneller (Punkte bleiben 0 bis 1000)
   if (!zoom) chat.computer = { x, y, w, h, bildschirm: b.nr };
   const mehr = l.length > 1 ? tx` Bildschirm ${b.nr} von ${l.length}.` : '';
   return { datei, text: zoom ? tx`Ausschnitt (${r.w}x${r.h}). Klickpunkte beziehen sich weiter auf das ganze Bildschirmfoto.` : tx`Bildschirm (${b.w}x${b.h} Pixel, gezeigt als ${r.w}x${r.h}).${mehr} Gib Punkte als x,y von 0 bis 1000 an (0,0 = oben links, 1000,1000 = unten rechts).` };
@@ -117,7 +118,63 @@ async function eins(chat, a) {
   const hinweis = KNOPF[art] || ['ziehen', 'scrollen', 'tippen', 'taste'].includes(art) ? await zielVorne(chat) : '';
   return (await eins2(chat, a)) + hinweis;
 }
+// ziel statt x,y: zuerst unter den Bedienelementen des Fensters vorne suchen (Windows kennt Namen und Lage genau; gemessen am
+// Testsatz system\klickmodell\testsatz: Klick-Modell allein 29/51, in Paint 6/18). Sonst frisches Foto und das Klick-Modell
+// sucht die Stelle (0,3 s). Beides passt zum aktuellen Bildschirm, auch wenn ein Klick davor ein Menue geoeffnet hat.
+const normName = s => String(s).normalize('NFKC').replace(/^\s*(Button|SplitButton|MenuItem|ListItem|RadioButton|CheckBox|TabItem|TreeItem|Hyperlink|ComboBox|Edit|DataItem|Slider|Spinner|Image|Text)\s+(?=["„])/i, '').toLowerCase().replace(/["'„“”‚‘’`]/g, '').replace(/\s+/g, ' ').trim();
+const KLICKBAR = ['Button', 'SplitButton', 'MenuItem', 'ListItem', 'RadioButton', 'CheckBox', 'TabItem', 'TreeItem', 'Hyperlink', 'ComboBox', 'Edit', 'DataItem', 'Slider', 'Spinner', 'Image', 'Text'];
+async function zielElement(chat, ziel) {
+  const z = normName(ziel); if (!z) return null;
+  let r; try { r = await auftrag({ art: 'elemente', titel: chat.computerZiel?.titel || '', max: 400 }, 10000); } catch { return null; }
+  if (!chat.computer) { const { b } = await waehlen(chat); chat.computer = { x: b.x, y: b.y, w: b.w, h: b.h, bildschirm: b.nr }; }
+  const c = chat.computer, rang = e => { const i = KLICKBAR.indexOf(e.typ); return i < 0 ? 99 : i; };
+  const drin = (r.elemente || []).filter(e => { const mx = e.x + e.w / 2, my = e.y + e.h / 2; return rang(e) < 99 && mx >= c.x && my >= c.y && mx <= c.x + c.w && my <= c.y + c.h; });
+  const typ = /^\s*([A-Za-z]+)\s+["„]/.exec(String(ziel))?.[1]?.toLowerCase();   // Modell schreibt manchmal die Zeile ab: ComboBox "Skalierung"
+  const nachTyp = l => typ && l.some(e => e.typ.toLowerCase() === typ) ? l.filter(e => e.typ.toLowerCase() === typ) : l;
+  let l = nachTyp(drin.filter(e => normName(e.name) === z));
+  if (!l.length && z.length >= 4) { l = drin.filter(e => normName(e.name).includes(z)); if (new Set(l.map(e => normName(e.name))).size > 1) l = []; }   // Teil des Namens nur, wenn eindeutig
+  if (!l.length) return null;
+  l.sort((p, q) => rang(p) - rang(q));
+  const mitte = e => ({ x: Math.round((e.x + e.w / 2 - c.x) / c.w * 1000), y: Math.round((e.y + e.h / 2 - c.y) / c.h * 1000) });
+  const orte = []; for (const e of l) { const m = mitte(e); if (!orte.some(o => Math.abs(o.x - m.x) + Math.abs(o.y - m.y) < 8)) orte.push({ ...m, typ: e.typ, name: e.name, aus: e.aus }); }
+  const besten = orte.filter(o => rang(o) === rang(orte[0]));
+  if (besten.length > 1) throw new Error(tx`ziel „${ziel}“ passt auf mehrere Elemente: ${besten.slice(0, 6).map(o => `${o.typ} "${o.name}" @ ${o.x},${o.y}`).join('; ')}. Gib x,y an.`);
+  return orte[0];
+}
+// Zum Foto die Namen der klickbaren Elemente des Zielfensters (ohne Koordinaten, wenig Tokens). Ohne diese Liste
+// hat Qwen im Haus-Test nie aktion elemente aufgerufen und weiter per Auge geklickt und gezoomt.
+async function namenKurz(chat) {
+  if (!chat.computer) return '';
+  let titel = chat.computerZiel?.titel;
+  if (!titel) { try { titel = (await auftrag({ art: 'vorne' }, 3000)).titel; } catch { } }   // ohne fokus: das Fenster vorne
+  if (!titel || /Arnolds Harness/.test(titel)) return '';
+  let r; try { r = await auftrag({ art: 'elemente', titel, max: 300 }, 4000); } catch { return ''; }
+  const c = chat.computer, namen = [];
+  for (const e of r.elemente || []) {
+    const mx = e.x + e.w / 2, my = e.y + e.h / 2, n = String(e.name || '').trim();
+    if (!n || n.length > 40 || !KLICKBAR.includes(e.typ) || e.typ === 'Text' || mx < c.x || my < c.y || mx > c.x + c.w || my > c.y + c.h) continue;
+    if (!namen.includes(n)) namen.push(n);
+  }
+  if (namen.length < 3) return '';
+  return '\n' + tx`Klickbar per Name in „${r.fenster}“ (klick mit ziel statt x,y, genau dieser Text): ` + namen.slice(0, 90).map(n => `"${n}"`).join(', ');
+}
+async function zielSuchen(chat, a) {
+  if (!a.ziel) return '';
+  let e; try { e = await zielElement(chat, a.ziel); } catch (f) { if (a.x != null && a.y != null) return ''; throw f; }   // ein gefundenes Element gilt auch dann, wenn x,y geschaetzt mitkamen
+  if (e) { a.x = e.x; a.y = e.y; return tx` (${e.typ} „${e.name}“ bei ${a.x},${a.y})` + (e.aus ? tx(' (gesperrt, der Klick bewirkt wohl nichts)') : ''); }
+  if (a.x != null && a.y != null) return '';
+  if (!klick.an()) throw new Error(tx`ziel „${a.ziel}“ steht nicht in der Liste der Bedienelemente. Nimm den Namen genau wie bei aktion elemente oder gib x und y an.`);
+  const f = await foto(chat, {});
+  try { const p = await klick.finden(f.datei, String(a.ziel)); a.x = p.x; a.y = p.y; } finally { fs.rm(f.datei, () => {}); }
+  return tx` (Ziel „${a.ziel}“ bei ${a.x},${a.y})`;
+}
 async function eins2(chat, a) {
+  a = { ...a };   // Kopie: gefundene x,y nicht in den Aufruf im Verlauf schreiben (sonst haelt das Modell sie fuer seine eigenen und schickt sie wieder mit; dann wird nicht mehr gesucht)
+  const art = a.aktion;
+  if (KNOPF[art] || art === 'bewegen') { const z = await zielSuchen(chat, a); if (z) return (await eins3(chat, a)) + z; }
+  return eins3(chat, a);
+}
+async function eins3(chat, a) {
   const art = a.aktion;
   if (KNOPF[art]) { const q = punkt(chat, a.x, a.y); await auftrag({ art: 'klick', ...q, knopf: KNOPF[art][0], anzahl: KNOPF[art][1], tasten: a.tasten || '' }); return tx`${art} bei ${a.x},${a.y}`; }
   switch (art) {
@@ -146,8 +203,14 @@ export async function ausfuehren(chat, a, signal) {
   const art = a.aktion;
   if (gestoppt) throw new Error(tx('Der Nutzer hat die Steuerung mit Esc beendet. Mach nicht weiter, frag ihn mit AskUser.'));
   if (art !== 'bildschirme' && art !== 'fenster') { anfangen(); if (haken.beginnt(chat)) await new Promise(r => setTimeout(r, 450)); }
-  if (art === 'bild') { const f = await foto(chat, { bildschirm: a.bildschirm }); return { text: f.text, bild: f.datei }; }
-  if (art === 'zoom') { if (!chat.computer) await foto(chat, {}); const f = await foto(chat, { bereich: a.bereich }); return { text: f.text, bild: f.datei }; }
+  if (art === 'bild') { const f = await foto(chat, { bildschirm: a.bildschirm }); return { text: f.text + await namenKurz(chat), bild: f.datei }; }
+  if (art === 'zoom') {
+    if (!chat.computer) await foto(chat, {});
+    // Mehrere Ausschnitte in einem Zug: spart je Ausschnitt einen ganzen Zug des Modells
+    const liste = Array.isArray(a.bereiche) && a.bereiche.length ? a.bereiche.slice(0, 4) : [a.bereich];
+    const fotos = []; for (const b of liste) fotos.push(await foto(chat, { bereich: b }));
+    return { text: fotos.map((f, i) => (liste.length > 1 ? `${i + 1}: ` : '') + f.text).join('\n'), bild: fotos[0].datei, bilder: fotos.map(f => f.datei) };
+  }
   if (art === 'fenster') {
     const l = (await auftrag({ art: 'fenster' })).fenster.slice(0, 40);
     return { text: l.map(f => `${f.vorne ? '* ' : ''}${f.titel} [${f.programm}]${f.klein ? tx(' (verkleinert)') : ''}`).join('\n') + tx('\n\n* = vorne. Mit aktion fokus und einem Teil des Titels nach vorne holen.') };
@@ -183,6 +246,6 @@ export async function ausfuehren(chat, a, signal) {
     if (liste.length > 1) await new Promise(r => setTimeout(r, 150));
   }
   let text = erledigt.join('; ') + '.';
-  if (a.bild || fotoAmEnde || art === 'schritte' && a.bild !== false) { await new Promise(r => setTimeout(r, 500)); const f = await foto(chat, {}); return { text: text + '\n' + f.text, bild: f.datei }; }
+  if (a.bild || fotoAmEnde || art === 'schritte' && a.bild !== false) { await new Promise(r => setTimeout(r, 500)); const f = await foto(chat, {}); return { text: text + '\n' + f.text + await namenKurz(chat), bild: f.datei }; }   // klein gemessen: mehr Zoom-Zuege, kein Gewinn
   return { text: text + tx(' Mit aktion bild siehst du das Ergebnis.') };
 }

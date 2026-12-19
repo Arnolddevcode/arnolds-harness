@@ -20,6 +20,7 @@ Arnolds Harness reads and edits files, runs commands, searches the web, browses 
 | **Built-in browser** | A browser on the right of the chat (Ctrl+B). The model opens, reads, clicks and fills in pages there. Sign-ins stay, in a profile of its own |
 | **Your own browser** | Edge, Chrome, Brave, Opera, Vivaldi and Firefox through the bundled [extension](#the-browser-extension), for pages with your own sign-ins |
 | **PC control** | Screenshots, mouse and keyboard for any program, such as Paint, WhatsApp or the Windows settings. [Esc stops it](#pc-control) |
+| **Unload model** | For Blender, games or other heavy programs the model can unload itself from graphics card and RAM, run the job, and load itself again afterwards |
 | **Models** | Qwen4 on your graphics card by default. Also Ollama, LM Studio, llama.cpp, your own server, or OpenAI, Anthropic and OpenRouter with your own key |
 | **Context window** | A slider from 8K up to 1 million tokens, as far as the model supports it. Click the number to type your own |
 | **Attachments** | Images, PDF, Word, Excel, PowerPoint, text, and emails from your mailbox (read-only) |
@@ -85,7 +86,9 @@ Turn it on or off with **PC control** at the bottom left of the app. While the m
 | How do I stop it? | Press **Esc**, or **Ctrl+Alt+End**. Mouse and keyboard are yours again at once |
 | What does it see? | Screenshots of your screen while a task runs, nothing in between |
 | Does it type passwords? | No. Only you type passwords and PINs |
-| How does it work? | A small helper program (`hand\hand.exe`) moves the mouse and presses keys. The model points at spots in the screenshot |
+| How does it work? | A small helper program (`hand\hand.exe`) moves the mouse and presses keys. Screenshots are taken by the app itself |
+| Why is it faster now? | The model plans first and then sends a whole list of steps at once (click, drag, type) instead of thinking before every click. Longer jobs go to a quick executor that thinks less. Buttons in normal Windows programs (Paint, Explorer, Settings) are clicked by their name, so the click lands exactly, even after a menu opened |
+| Can I turn the planner off? | Yes: **Planner and executor** in the settings under PC control |
 
 ## The browser extension
 

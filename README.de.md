@@ -20,6 +20,7 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, sur
 | **Eingebauter Browser** | Ein Browser rechts neben dem Chat (Strg+B). Dort öffnet, liest, klickt und füllt das Modell Seiten. Anmeldungen bleiben, in einem eigenen Profil |
 | **Dein eigener Browser** | Edge, Chrome, Brave, Opera, Vivaldi und Firefox über die mitgelieferte [Erweiterung](#die-browser-erweiterung), für Seiten mit deinen eigenen Anmeldungen |
 | **PC-Steuerung** | Bildschirmfotos, Maus und Tastatur für jedes Programm, etwa Paint, WhatsApp oder die Windows-Einstellungen. [Esc beendet es](#pc-steuerung) |
+| **Modell entladen** | Für Blender, Spiele oder andere schwere Programme entlädt sich das Modell aus Grafikkarte und RAM, lässt die Aufgabe laufen und lädt sich danach wieder |
 | **Modelle** | Ab Werk Qwen4 auf deiner Grafikkarte. Dazu Ollama, LM Studio, llama.cpp, ein eigener Server, oder OpenAI, Anthropic und OpenRouter mit eigenem Schlüssel |
 | **Kontextfenster** | Regler von 8K bis 1 Million Tokens, soweit das Modell es kann. Klick auf die Zahl, um sie selbst einzutippen |
 | **Anhänge** | Bilder, PDF, Word, Excel, PowerPoint, Text und E-Mails aus deinem Postfach (nur lesend) |
@@ -85,7 +86,9 @@ Ein- und ausschalten mit **PC-Steuerung** links unten in der App. Während das M
 | Wie halte ich es an? | **Esc** drücken, oder **Strg+Alt+Ende**. Maus und Tastatur gehören sofort wieder dir |
 | Was sieht es? | Bildschirmfotos, während eine Aufgabe läuft, dazwischen nichts |
 | Tippt es Passwörter? | Nein. Passwörter und PINs tippst nur du |
-| Wie geht das? | Ein kleines Hilfsprogramm (`hand\hand.exe`) bewegt die Maus und drückt Tasten. Das Modell zeigt dafür auf Stellen im Bildschirmfoto |
+| Wie geht das? | Ein kleines Hilfsprogramm (`hand\hand.exe`) bewegt die Maus und drückt Tasten. Die Bildschirmfotos macht die App selbst |
+| Warum ist es jetzt schneller? | Das Modell plant zuerst und schickt dann eine ganze Liste von Schritten auf einmal (klicken, ziehen, tippen), statt vor jedem Klick zu denken. Längere Aufgaben übernimmt ein schneller Ausführer, der weniger denkt. Knöpfe in normalen Windows-Programmen (Paint, Explorer, Einstellungen) klickt es über ihren Namen, darum sitzt der Klick genau, auch wenn vorher ein Menü aufging |
+| Kann ich den Planer abschalten? | Ja: **Planer und Ausführer** in den Einstellungen unter PC-Steuerung |
 
 ## Die Browser-Erweiterung
 
