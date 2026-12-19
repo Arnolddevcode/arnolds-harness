@@ -11,7 +11,7 @@ import { STEUERT } from './computer.mjs';
 // Das Python der Engine ist immer dabei, sobald ein Modell eingerichtet ist
 export const MODI = ['fragen', 'mittel', 'lauto', 'onlydel'];
 
-const FREI = new Set(['Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'Screenshot',
+const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'Screenshot',
   'BrowserTabs', 'BrowserRead', 'BrowserScroll', 'BrowserScreenshot', 'BrowserClose']);
 const GEHEIM = /(\\|\/)(\.ssh|\.aws|\.gnupg|anmeldung)(\\|\/)|(\\|\/)(\.env(\.[^\\/]*)?|creds\.json|token\.txt|tresor\.json|id_(rsa|ed25519)[^\\/]*|login data|cookies|\.credentials\.json)$/i;
 const KAUF = /(kauf|bestell|bezahl|zahlung|\bpay\b|\bbuy\b|checkout|purchase|\border\b|abonn|subscribe|überweis|ueberweis|transfer|löschen|loeschen|\bdelete\b|\bremove\b|entfernen|senden|\bsend\b|absenden|veröffentlich|posten|\bpost\b|publish|teilen|\bshare\b|konto schließen)/i;

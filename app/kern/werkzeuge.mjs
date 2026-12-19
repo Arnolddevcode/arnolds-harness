@@ -32,6 +32,7 @@ export const DEFS = [
   t('Grep', tx('Durchsucht Dateiinhalte mit einem regulaeren Ausdruck.'), { pattern: s(tx('JavaScript-Regex')), path: s(tx('Ordner oder Datei')), glob: s(tx('nur diese Dateien, z.B. "*.py"')), ignore_case: b(tx('Gross/Klein egal')), context: n(tx('Zeilen davor und danach')) }, ['pattern']),
   t('PowerShell', tx('Fuehrt einen Befehl in Windows PowerShell 5.1 im Arbeitsordner aus. Jeder Aufruf startet neu (cd wirkt nicht weiter).'), { command: s(tx('Befehl')), timeout_s: n(tx('Abbruch nach Sekunden, Standard 120, hoechstens 600')), hintergrund: b(tx('true: laeuft weiter, Ausgabe spaeter mit Process holen')) }, ['command']),
   t('Process', tx('Hintergrund-Befehl: Ausgabe holen, warten oder beenden. warten kehrt zurueck, sobald der Befehl fertig ist oder neue Ausgabe kommt, spaetestens nach sekunden. Zum Warten immer warten nehmen, nie sleep.'), { id: s(tx('Kennung aus PowerShell')), aktion: s(tx('was tun'), { enum: ['ausgabe', 'warten', 'beenden'] }), sekunden: n(tx('nur bei warten: hoechstens so lange, Standard 120, hoechstens 600')) }, ['id', 'aktion']),
+  t('System', tx('Zeigt deine Umgebung: Arbeitsspeicher (frei, belegt, was du selbst als Modell brauchst), Grafikkarte, Prozessor, Laufwerke, Akku, Bildschirme, Windows-Laufzeit, die Programme, die du gestartet hast, und die groessten Programme. Vor grossen Programmen (Blender, Spiele, Renders) nachsehen, ob genug frei ist.'), {}),
   t('TodoWrite', tx('Zeigt dem Nutzer den Arbeitsplan. Immer die ganze Liste senden; genau ein Punkt ist in_arbeit.'), { punkte: { type: 'array', items: { type: 'object', properties: { text: s(tx('kurzer Schritt')), status: s(tx('Stand'), { enum: ['offen', 'in_arbeit', 'fertig'] }) }, required: ['text', 'status'] } } }, ['punkte']),
   t('AskUser', tx('Stellt dem Nutzer eine Frage und wartet auf die Antwort. Nur fuer Entscheidungen, die du nicht selbst klaeren kannst.'), { frage: s(tx('eine klare Frage')), optionen: { type: 'array', items: { type: 'string' }, description: tx('2 bis 4 Antworten zur Auswahl; der Nutzer kann auch frei antworten') } }, ['frage']),
   t('WebSearch', tx('Websuche. Liefert Titel, Adresse und Kurztext.'), { query: s(tx('Suchbegriffe')) }, ['query']),
@@ -188,6 +189,7 @@ export function globRegex(g) {
 // Windows verbietet Skripte ab Werk ganz. RemoteSigned gilt hier nur fuer diesen einen Aufruf und nur fuer lokale Dateien.
 const PS = ['-NoProfile', '-NonInteractive', ...(GEPACKT ? ['-ExecutionPolicy', 'RemoteSigned'] : [])];
 const laufend = new Map();
+const gestartet = new Set();                                  // PIDs der PowerShell-Aufrufe des Modells: daran erkennt System seine Programme
 function psDatei(chat, cmd) {
   const d = path.join(TMP, 'b' + crypto.randomBytes(5).toString('hex') + '.ps1');
   fs.writeFileSync(d, '﻿' + `$ProgressPreference='SilentlyContinue'\n[Console]::OutputEncoding=[Text.Encoding]::UTF8\n$OutputEncoding=[Text.Encoding]::UTF8\n$env:PYTHONIOENCODING='utf-8'\nSet-Location -LiteralPath '${chat.ordner.replace(/'/g, "''")}'\n${cmd}\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\n`);
@@ -198,6 +200,7 @@ export const baumBeenden = pid => new Promise(r => execFile('taskkill', ['/PID',
 function ausfuehren(datei, args, { cwd, ms, signal, teil, nachHinten }) {
   return new Promise(res => {
     const p = spawn('powershell.exe', [...PS, '-File', datei, ...args], { cwd, windowsHide: true, env: umgebung(), stdio: ['ignore', 'pipe', 'pipe'] });
+    if (p.pid) gestartet.add(p.pid);
     let out = '', grund = null, hinten = null;
     const dazu = d => { if (hinten) { hinten.out = (hinten.out + d).slice(-200000); return; } if (out.length < 2e6) out += d; teil?.(String(d)); };
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', dazu); p.stderr.on('data', dazu);
@@ -347,6 +350,7 @@ const W = {
     if (hintergrund) {
       const id = 'p' + crypto.randomBytes(2).toString('hex');
       const p = spawn('powershell.exe', [...PS, '-File', d], { cwd: chat.ordner, windowsHide: true, env: umgebung(), stdio: ['ignore', 'pipe', 'pipe'] });
+      if (p.pid) gestartet.add(p.pid);
       const e = { p, out: '', code: null, befehl: command };
       const dazu = x => { e.out = (e.out + x).slice(-200000); };
       p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', dazu); p.stderr.on('data', dazu);
@@ -418,6 +422,48 @@ const W = {
     if (!r.bild) return { inhalt: r.text, kurz: a.aktion };
     const bilder = (r.bilder || [r.bild]).map(p => { const b = bildUebernehmen(chat, p); try { fs.unlinkSync(p); } catch { } return b; });
     return { inhalt: [{ type: 'text', text: r.text }, ...bilder], kurz: bilder.length > 1 ? tx`${bilder.length} Bilder` : a.aktion === 'bild' || a.aktion === 'zoom' ? tx('1 Bild') : tx`${a.aktion}, 1 Bild` };
+  },
+  async System(_, { chat, signal }) {
+    // Eine Abfrage fuer alles aus Windows (keine Aenderung), dazu nvidia-smi fuer die Grafikkarte
+    const skript = `$o = Get-CimInstance Win32_OperatingSystem; $c = Get-CimInstance Win32_Processor | Select-Object -First 1
+$b = Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+$a = Get-CimInstance Win32_ComputerSystem
+[pscustomobject]@{
+  ram = @{ gesamt = [double]$o.TotalVisibleMemorySize * 1KB; frei = [double]$o.FreePhysicalMemory * 1KB; zusage = ([double]$o.TotalVirtualMemorySize - [double]$o.FreeVirtualMemory) * 1KB; zusageMax = [double]$o.TotalVirtualMemorySize * 1KB }
+  windows = @{ name = $o.Caption; version = $o.Version; start = $o.LastBootUpTime.ToString('o') }
+  cpu = @{ name = $c.Name.Trim(); kerne = $c.NumberOfCores; threads = $c.NumberOfLogicalProcessors; last = $c.LoadPercentage }
+  geraet = @{ hersteller = $a.Manufacturer; modell = $a.Model }
+  akku = if ($b) { @{ prozent = $b.EstimatedChargeRemaining; netz = ($b.BatteryStatus -in 2,6,7,8,9) } } else { $null }
+  laufwerke = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { @{ lw = $_.DeviceID; gesamt = [double]$_.Size; frei = [double]$_.FreeSpace } })
+  prozesse = @(Get-CimInstance Win32_Process | ForEach-Object { ,@($_.ProcessId, $_.ParentProcessId, $_.Name, [double]$_.WorkingSetSize, [double]$_.PrivatePageCount) })
+} | ConvertTo-Json -Depth 4 -Compress`;
+    const d = path.join(TMP, 's' + crypto.randomBytes(5).toString('hex') + '.ps1');
+    fs.writeFileSync(d, '\ufeff' + skript);
+    let r; try { r = await ausfuehren(d, [], { cwd: chat.ordner, ms: 30000, signal }); } finally { fs.rm(d, () => {}); }
+    let j; try { j = JSON.parse(r.out.slice(r.out.indexOf('{'))); } catch { throw new Fehler(tx('Windows hat keine Systemdaten geliefert.')); }
+    const gpu = await new Promise(res => execFile('nvidia-smi', ['--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits'], { windowsHide: true, timeout: 8000 }, (e, o) => res(e ? [] : String(o).trim().split(/\r?\n/).map(z => z.split(',').map(x => x.trim())))));
+    const GB = x => (x / 2 ** 30).toFixed(1).replace('.', ',') + ' GB', MB = x => Math.round(x / 2 ** 20).toLocaleString('de-DE') + ' MB';
+    const P = j.prozesse.map(([pid, eltern, name, ws, priv]) => ({ pid, eltern, name, ws, priv }));
+    // Programme des Modells: Nachkommen seiner PowerShell-Aufrufe (auch wenn die PowerShell schon beendet ist, bleibt die Eltern-PID stehen)
+    const meine = new Set(gestartet); for (let neu = true; neu;) { neu = false; for (const p of P) if (!meine.has(p.pid) && meine.has(p.eltern)) { meine.add(p.pid); neu = true; } }
+    const eigene = P.filter(p => meine.has(p.pid) && !/^(powershell|conhost)\.exe$/i.test(p.name)).sort((a, b) => b.ws - a.ws);
+    const modell = P.filter(p => /^(strata|strata-vision|llama-server)\.exe$/i.test(p.name));
+    const proName = new Map(); for (const p of P) { const n = p.name.replace(/\.exe$/i, ''); const x = proName.get(n) || { ws: 0, n: 0 }; x.ws += p.ws; x.n++; proName.set(n, x); }
+    const top = [...proName].sort((a, b) => b[1].ws - a[1].ws).slice(0, 12);
+    const ram = j.ram, belegt = ram.gesamt - ram.frei, auf = s => Math.round(s / 60);
+    const lauf = (Date.now() - new Date(j.windows.start)) / 1000;
+    const z = [];
+    z.push(tx`Arbeitsspeicher: ${GB(ram.frei)} frei von ${GB(ram.gesamt)} (${Math.round(100 * belegt / ram.gesamt)} % belegt). Zugesagt (mit Auslagerungsdatei): ${GB(ram.zusage)} von ${GB(ram.zusageMax)}.`);
+    if (modell.length) z.push(tx`Du selbst (Modell-Server): ${modell.map(p => `${p.name} ${MB(p.ws)}`).join(', ')}.`);
+    for (const g of gpu) z.push(tx`Grafikkarte ${g[0]}: ${MB(g[1] * 2 ** 20)} von ${MB(g[2] * 2 ** 20)} belegt, ${MB((g[2] - g[1]) * 2 ** 20)} frei, Auslastung ${g[3]} %, ${Math.round(g[4])} °C.`);
+    z.push(tx`Prozessor: ${j.cpu.name}, ${j.cpu.kerne} Kerne / ${j.cpu.threads} Threads, Auslastung ${j.cpu.last ?? '?'} %.`);
+    z.push(tx`Laufwerke: ${j.laufwerke.map(l => tx`${l.lw} ${GB(l.frei)} frei von ${GB(l.gesamt)}`).join('; ')}.`);
+    if (j.akku) z.push(tx`Akku: ${j.akku.prozent} %, ${j.akku.netz ? tx('Netzteil steckt') : tx('läuft auf Akku')}.`);
+    try { const { screen } = (await import('electron')).default; z.push(tx`Bildschirme: ${screen.getAllDisplays().map(s => `${Math.round(s.size.width * s.scaleFactor)}x${Math.round(s.size.height * s.scaleFactor)}`).join(', ')}.`); } catch { }
+    z.push(tx`Windows: ${j.windows.name} (${j.windows.version}), läuft seit ${Math.floor(lauf / 86400) ? Math.floor(lauf / 86400) + ' d ' : ''}${Math.floor(lauf % 86400 / 3600)} h ${auf(lauf % 3600)} min. Gerät: ${j.geraet.hersteller} ${j.geraet.modell}.`);
+    z.push(eigene.length ? tx`Von dir gestartet (noch offen): ${eigene.slice(0, 15).map(p => `${p.name} (PID ${p.pid}) ${MB(p.ws)}`).join(', ')}.` : tx('Von dir gestartet: nichts mehr offen.'));
+    z.push(tx`Größte Programme (Arbeitsspeicher, nach Name zusammengefasst): ${top.map(([n, x]) => `${n}${x.n > 1 ? ` x${x.n}` : ''} ${MB(x.ws)}`).join(', ')}.`);
+    return { inhalt: z.join('\n'), kurz: tx`${GB(ram.frei)} RAM frei` };
   },
   async Entladen({ befehl, max_minuten = 60 }, { chat, signal, teil }) {
     if (befehlGesperrt(befehl)) throw new Fehler(SPERRE());

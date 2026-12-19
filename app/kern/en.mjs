@@ -696,5 +696,22 @@ export default {
  "Qwen nimmt keine Bilder mehr an. Starte Qwen neu …": "Qwen no longer accepts images. Restarting Qwen …",
  "Qwen ist nach dem Neustart nicht wieder gestartet": "Qwen did not start again after the restart",
  "Blender-Rendern teilt sich sonst die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz (danach nimmst du keine Bilder mehr an). Rendere nur mit dem Werkzeug Entladen (falls nicht geladen: ToolSearch \"entladen\"): gleicher Befehl als befehl, er muss warten, bis Blender fertig ist (z.B. blender.exe -b datei.blend -f 80 ohne Hintergrund). Danach pruefst du das Ergebnis.": "Otherwise Blender rendering shares the graphics card with you and crashes the graphics driver (after that you no longer accept images). Render only with the Unload tool (if not loaded: ToolSearch \"entladen\"): same command as befehl; it must wait until Blender is done (e.g. blender.exe -b file.blend -f 80, not in the background). Then check the result.",
- "Im offenen Blender nicht rendern: das teilt sich die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz. Speichere die Datei und rendere mit dem Werkzeug Entladen und blender.exe -b datei.blend -f <Bild>.": "Do not render in the open Blender: that shares the graphics card with you and crashes the graphics driver. Save the file and render with the Unload tool and blender.exe -b file.blend -f <frame>."
+ "Im offenen Blender nicht rendern: das teilt sich die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz. Speichere die Datei und rendere mit dem Werkzeug Entladen und blender.exe -b datei.blend -f <Bild>.": "Do not render in the open Blender: that shares the graphics card with you and crashes the graphics driver. Save the file and render with the Unload tool and blender.exe -b file.blend -f <frame>.",
+ "Zeigt deine Umgebung: Arbeitsspeicher (frei, belegt, was du selbst als Modell brauchst), Grafikkarte, Prozessor, Laufwerke, Akku, Bildschirme, Windows-Laufzeit, die Programme, die du gestartet hast, und die groessten Programme. Vor grossen Programmen (Blender, Spiele, Renders) nachsehen, ob genug frei ist.": "Shows your environment: memory (free, used, what you need yourself as the model), graphics card, processor, drives, battery, displays, Windows uptime, the programs you started and the largest programs. Check before big programs (Blender, games, renders) whether enough is free.",
+ "Windows hat keine Systemdaten geliefert.": "Windows returned no system data.",
+ "Netzteil steckt": "power adapter connected",
+ "läuft auf Akku": "running on battery",
+ "Von dir gestartet: nichts mehr offen.": "Started by you: nothing open anymore.",
+ "Arbeitsspeicher: {0} frei von {1} ({2} % belegt). Zugesagt (mit Auslagerungsdatei): {3} von {4}.": "Memory: {0} free of {1} ({2} % used). Committed (with page file): {3} of {4}.",
+ "Du selbst (Modell-Server): {0}.": "You yourself (model server): {0}.",
+ "Grafikkarte {0}: {1} von {2} belegt, {3} frei, Auslastung {4} %, {5} °C.": "Graphics card {0}: {1} of {2} used, {3} free, load {4} %, {5} °C.",
+ "Prozessor: {0}, {1} Kerne / {2} Threads, Auslastung {3} %.": "Processor: {0}, {1} cores / {2} threads, load {3} %.",
+ "Laufwerke: {0}.": "Drives: {0}.",
+ "{0} {1} frei von {2}": "{0} {1} free of {2}",
+ "Akku: {0} %, {1}.": "Battery: {0} %, {1}.",
+ "Bildschirme: {0}.": "Displays: {0}.",
+ "Windows: {0} ({1}), läuft seit {2}{3} h {4} min. Gerät: {5} {6}.": "Windows: {0} ({1}), running for {2}{3} h {4} min. Device: {5} {6}.",
+ "Von dir gestartet (noch offen): {0}.": "Started by you (still open): {0}.",
+ "Größte Programme (Arbeitsspeicher, nach Name zusammengefasst): {0}.": "Largest programs (memory, grouped by name): {0}.",
+ "{0} RAM frei": "{0} RAM free"
 };

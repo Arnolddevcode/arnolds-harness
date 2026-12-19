@@ -11,7 +11,7 @@ import { gesundheit } from './kern/modell.mjs';
 import * as A from './kern/agent.mjs';
 import * as S from './kern/strata.mjs';
 import * as U from './kern/update.mjs';
-import { rueckgaengig, hintergrundBeenden, modellHaken } from './kern/werkzeuge.mjs';
+import { rueckgaengig, hintergrundBeenden, modellHaken, benutzen as werkzeugBenutzen } from './kern/werkzeuge.mjs';
 import { browser, schnittstelle, kopplungscode } from './kern/browser.mjs';
 import { whatsapp } from './kern/whatsapp.mjs';
 import { anhang } from './kern/dateien.mjs';
@@ -217,7 +217,7 @@ modellHaken.neustarten = async () => {
   K.stoppen(); await S.stoppen();
   try { await S.starten({ tief: false }); return true; } catch (e) { hinweis(tx('Qwen ist nach dem Neustart nicht wieder gestartet'), e.message); return false; } finally { serverPruefen().catch(() => {}); }
 };
-if (process.env.QWEN_TESTHAKEN) globalThis.testHaken = { C, A };   // nur fuer Tests von aussen
+if (process.env.QWEN_TESTHAKEN) globalThis.testHaken = { C, A, benutzen: werkzeugBenutzen };   // nur fuer Tests von aussen
 const unterwegs = lauf => whatsapp.fern || lauf.von === 'whatsapp';
 A.agent.frage = (lauf, f) => {
   if (steuer.aktiv) zurueckholen();                           // eine Frage muss man sehen koennen
