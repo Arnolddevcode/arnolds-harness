@@ -211,6 +211,12 @@ modellHaken.entladen = async chat => {
   K.stoppen(); await S.stoppen(); serverPruefen().catch(() => {});
   return { weg: true, laden: async () => { try { await S.starten({ tief: false }); } catch (e) { hinweis(tx('Qwen ist nach dem Entladen nicht wieder gestartet'), e.message); throw e; } finally { serverPruefen().catch(() => {}); } } };
 };
+// Qwen neu starten, wenn Strata festhaengt (z.B. nimmt keine Bilder mehr an). Ruft agent.mjs einmal pro Lauf auf.
+modellHaken.neustarten = async () => {
+  if (S.lage.art !== 'an') return false;
+  K.stoppen(); await S.stoppen();
+  try { await S.starten({ tief: false }); return true; } catch (e) { hinweis(tx('Qwen ist nach dem Neustart nicht wieder gestartet'), e.message); return false; } finally { serverPruefen().catch(() => {}); }
+};
 if (process.env.QWEN_TESTHAKEN) globalThis.testHaken = { C, A };   // nur fuer Tests von aussen
 const unterwegs = lauf => whatsapp.fern || lauf.von === 'whatsapp';
 A.agent.frage = (lauf, f) => {

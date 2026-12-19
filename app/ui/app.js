@@ -149,7 +149,9 @@ function nachrichtZeigen(m, frisch) {
 }
 const akte = n => { const d = el('div', 'akte', '<em></em><span></span>'); d.firstChild.textContent = (/\.(\w{1,5})$/.exec(n)?.[1] || tx('Datei')).toLowerCase() === 'eml' ? tx('Mail') : (/\.(\w{1,5})$/.exec(n)?.[1] || tx('Datei')); d.lastChild.textContent = n.replace(/ \w{5}\.eml$/, ''); d.title = n; return d; };
 function ichZeigen(t, bl, wa, frisch, ak = []) { const d = el('div', 'ich' + (frisch ? ' frisch' : '')); if (wa) d.append(el('div', 'herkunft', tx('Per WhatsApp'))); if (bl.length) d.append(bilder(bl)); if (ak.length) { const a = el('div', 'akten'); a.append(...ak.map(x => akte(x.name))); d.append(a); } if (t) { const x = el('div'); x.textContent = t; d.append(x); } $('#inhalt').append(d); }
-function hinweis(t, fehler, knopf, tun) { const d = el('div', 'hinweis' + (fehler ? ' fehler' : '')); d.textContent = t; if (knopf) { const b = el('button'); b.textContent = knopf; b.onclick = () => { d.remove(); tun(); }; d.append(b); } $('#inhalt').append(d); return d; }
+function hinweis(t, fehler, knopf, tun, ...mehr) { const d = el('div', 'hinweis' + (fehler ? ' fehler' : '')); d.textContent = t; for (const [k, f] of [[knopf, tun], ...mehr]) if (k) { const b = el('button'); b.textContent = k; b.onclick = () => { d.remove(); f(); }; d.append(b); } $('#inhalt').append(d); return d; }
+// Qwen (Strata) neu starten und danach weitermachen: hilft, wenn die Engine festhaengt (z.B. nimmt keine Bilder mehr an)
+async function neuStarten() { nachStart = weiter; try { await ruf('serverNeustart'); ladeDialog(); } catch (e) { nachStart = null; hinweis(e.message, true); } }
 
 // ---------- Live-Antwort ----------
 let live = null;
@@ -269,7 +271,7 @@ window.qwen.bei('ereignis', (id, e) => {
     post: () => postZeigen(e.post), post_block: () => mit(() => ichZeigen(e.block._anzeige || e.block.text, [], false, true)), frage: () => mit(() => frageZeigen(e.frage)), frage_weg: () => frageZeigen(null), neu_laden: () => { chat = e.chat; zeigen(); },
     ende: () => {
       const alt = klebt ? null : $('#verlauf').scrollTop; chat = e.chat; chat.status = 'ruhe'; zeigen(); if (alt !== null) $('#verlauf').scrollTop = alt;
-      if (e.ende.art === 'server_weg') { hinweis(e.ende.text, true, tx('Server starten'), () => serverDialog(weiter)); serverDialog(weiter); } else if (e.ende.art === 'fehler') hinweis(e.ende.text, true, tx('Nochmal versuchen'), weiter);
+      if (e.ende.art === 'server_weg') { hinweis(e.ende.text, true, tx('Server starten'), () => serverDialog(weiter)); serverDialog(weiter); } else if (e.ende.art === 'fehler') hinweis(e.ende.text, true, tx('Nochmal versuchen'), weiter, ...(fremdesModell() ? [] : [[tx('Qwen neu starten'), neuStarten]]));
       if (e.ende.rest) { $('#text').value = e.ende.rest; hoehe(); } $('#verlauf').scrollTop = alt ?? 1e9;
     }
   }[e.art]; f?.();

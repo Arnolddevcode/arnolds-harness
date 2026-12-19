@@ -7,7 +7,7 @@ import { anfrage, ServerWeg } from './modell.mjs';
 import { systemPrompt, neuHinweis } from './prompt.mjs';
 import * as skills from './skills.mjs';
 import * as mcp from './mcp.mjs';
-import { werkzeugListe, benutzen, eingabePruefen, bildUebernehmen, geladeneTexte, AUSFUEHRER_TOOLS, AUSFUEHRER_SYSTEM } from './werkzeuge.mjs';
+import { werkzeugListe, benutzen, eingabePruefen, bildUebernehmen, geladeneTexte, AUSFUEHRER_TOOLS, AUSFUEHRER_SYSTEM, modellHaken } from './werkzeuge.mjs';
 import { level, grenze, notizAntwort, RUNDEN, RUNDE_BUDGET, AUFFRISCHEN, ULTRA_START } from './denken.mjs';
 export { level };
 import { pruefen, MODI } from './freigabe.mjs';
@@ -264,6 +264,13 @@ async function schleife(lauf) {
         senden({ ...e, art: 'strom', ereignis: e.art });
       });
     } catch (e) {
+      // Strata haengt manchmal fest und nimmt kein Bild mehr an ("the image position upload failed", auch bei kurzem Text,
+      // gesehen am 19.12. nach Blender-Renderings). Ein Neustart von Strata behebt es: einmal pro Lauf automatisch.
+      if (/image position upload failed/i.test(e.message || '') && !lauf.bildNeustart && !zielVon(c) && modellHaken.neustarten && !signal.aborted) {
+        lauf.bildNeustart = true; lauf.strom = null;
+        agent.melden(c.id, { art: 'auto', text: tx('Qwen nimmt keine Bilder mehr an. Starte Qwen neu …') });
+        if (await modellHaken.neustarten().catch(() => false)) continue;
+      }
       // Was schon geschrieben war, bleibt stehen (ohne angefangene Werkzeug-Aufrufe)
       const teil = e.teil?.filter(b => (b.type === 'text' && b.text.trim()) || (b.type === 'thinking' && b.thinking.trim())); lauf.strom = null;
       if (teil?.length) anhaengen(c, { role: 'assistant', content: teil, _zeit: Date.now(), _gestoppt: true });

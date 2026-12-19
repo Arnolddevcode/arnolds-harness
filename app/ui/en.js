@@ -598,5 +598,6 @@ export default {
  "Klick-Modell (Test)": "Click model (test)",
  "Ein kleines Bildmodell (Holo 3.1, 0,8 Mrd.) findet Knöpfe und Werkzeuge in 0,3 s. Qwen lässt dafür 1,3 GB Grafikspeicher frei und schreibt etwa ein Drittel langsamer. Gilt ab dem nächsten Start von Qwen.": "A small vision model (Holo 3.1, 0.8B) finds buttons and tools in 0.3 s. Qwen leaves 1.3 GB of graphics memory free for it and writes about a third slower. Applies from the next start of Qwen.",
  "Klick-Modell": "Click model",
- "Qwen wählt bei jeder Nachricht selbst die passende Stufe (dauert etwa 1 s). Wechselt sie, liest es das Gespräch einmal neu ein.": "Qwen picks the right level itself for every message (takes about 1 s). If it changes, the chat is read in again once."
+ "Qwen wählt bei jeder Nachricht selbst die passende Stufe (dauert etwa 1 s). Wechselt sie, liest es das Gespräch einmal neu ein.": "Qwen picks the right level itself for every message (takes about 1 s). If it changes, the chat is read in again once.",
+ "Qwen neu starten": "Restart Qwen"
 };
