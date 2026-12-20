@@ -556,10 +556,24 @@ $a = Get-CimInstance Win32_ComputerSystem
 // Blender-Rendern auf derselben Grafikkarte wie Qwen loest Treiber-Resets aus (19.12.: 15x nvlddmkm 153, Blender 0xC0000409),
 // danach nimmt Strata keine Bilder mehr an. Darum rendert Blender nur, waehrend Qwen mit Entladen aus dem Grafikspeicher ist.
 const RENDER_BEFEHL = /blender[^\n]*(\s-f\s|\s-a(\s|$)|--render-(frame|anim)|render\.render\()/i;
+// Blender mit --python/-P datei.py: rendert das Skript? (So lief am 20.12. ein ganzer Render an der Sperre vorbei.)
+const RENDER_IM_SKRIPT = /bpy\.ops\.render\.(render|opengl)\s*\(|\.render\.render\s*\(/;
+function rendertSkript(befehl, k, tiefe = 0) {
+  // Startet der Befehl eine eigene .ps1/.bat/.cmd, deren Inhalt mitpruefen (eine Ebene tief)
+  if (tiefe === 0) for (const m of befehl.matchAll(/(?:"([^"]+\.(?:ps1|bat|cmd))"|'([^']+\.(?:ps1|bat|cmd))'|([^\s"'&|;]+\.(?:ps1|bat|cmd)))/gi)) {
+    try { const inhalt = fs.readFileSync(path.resolve(k.ordner || '.', m[1] || m[2] || m[3]), 'utf8'); if (RENDER_BEFEHL.test(inhalt) || rendertSkript(inhalt, k, 1)) return true; } catch { }
+  }
+  if (!/blender/i.test(befehl)) return false;
+  for (const m of befehl.matchAll(/(?:--python|-P)\s+(?:"([^"]+)"|'([^']+)'|(\S+))/g)) {
+    const f = m[1] || m[2] || m[3];
+    try { if (RENDER_IM_SKRIPT.test(fs.readFileSync(path.resolve(k.ordner || '.', f), 'utf8'))) return true; } catch { }
+  }
+  return false;
+}
 function gpuSperre(name, input, k) {
   if (k.modell && k.modell !== 'strata') return null;            // nur wenn Qwen lokal auf der Grafikkarte liegt
   const befehl = typeof input?.command === 'string' ? input.command : '';
-  if (['PowerShell', 'Bash'].includes(name) && RENDER_BEFEHL.test(befehl))
+  if (['PowerShell', 'Bash'].includes(name) && (RENDER_BEFEHL.test(befehl) || rendertSkript(befehl, k)))
     return tx('Blender-Rendern teilt sich sonst die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz (danach nimmst du keine Bilder mehr an). Rendere nur mit dem Werkzeug Entladen (falls nicht geladen: ToolSearch "entladen"): gleicher Befehl als befehl, er muss warten, bis Blender fertig ist (z.B. blender.exe -b datei.blend -f 80 ohne Hintergrund). Danach pruefst du das Ergebnis.');
   if (/blender/i.test(name) && typeof input?.code === 'string' && /bpy\.ops\.render\.render/.test(input.code))
     return tx('Im offenen Blender nicht rendern: das teilt sich die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz. Speichere die Datei und rendere mit dem Werkzeug Entladen und blender.exe -b datei.blend -f <Bild>.');
