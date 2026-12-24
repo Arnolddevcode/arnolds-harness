@@ -8,7 +8,11 @@
 
 <p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Setup herunterladen</a></b> &nbsp;|&nbsp; <a href="README.md">English</a></p>
 
+<h1 align="center">Arnolds Harness: kostenloser lokaler KI-Agent für Windows</h1>
+
 <h3 align="center">Dein eigener KI-Agent. Auf deiner eigenen Grafikkarte.<br>Kein Abo, kein Konto, kein Nachrichtenlimit.</h3>
+
+<p align="center">Ein quelloffener Agent-Harness für lokale Sprachmodelle. Er läuft ab 8 GB Grafikspeicher. Mehr siehst du auf der <a href="https://arnolddevcode.github.io/arnolds-harness/de/">Webseite</a>.</p>
 
 <p align="center"><img src="images/scenes.gif" alt="Vier animierte 3D-Szenen: Leuchtturm bei Sonnenuntergang, Café im Regen, Straße mit Häusern und Bergbahnhof im Schnee"></p>
 

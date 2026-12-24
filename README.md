@@ -8,7 +8,11 @@
 
 <p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Download the installer</a></b> &nbsp;|&nbsp; <a href="README.de.md">Deutsch</a></p>
 
+<h1 align="center">Arnolds Harness: a free local AI agent for Windows</h1>
+
 <h3 align="center">Your own AI agent. On your own graphics card.<br>No subscription, no account, no message limit.</h3>
+
+<p align="center">An open-source agent harness for local LLMs. It works with 8 GB of VRAM. See it in action on the <a href="https://arnolddevcode.github.io/arnolds-harness/">website</a>.</p>
 
 <p align="center"><img src="images/scenes.gif" alt="Four animated 3D scenes: a lighthouse at sunset, a café in the rain, a street with houses and a mountain station in the snow"></p>
 

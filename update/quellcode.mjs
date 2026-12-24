@@ -7,10 +7,10 @@ const gh = path.join(hier, 'gh', 'bin', 'gh.exe'), env = { ...process.env, GH_CO
 const git = (...a) => { const p = spawnSync('git', ['-c', 'credential.helper=', '-c', `credential.helper=!'${gh.replaceAll('\\', '/')}' auth git-credential`, '-c', 'core.autocrlf=false', ...a], { cwd: Q, env, encoding: 'utf8' }); if (p.status !== 0) halt(`git ${a[0]}: ${p.stderr}`); return p.stdout.trim(); };
 if (!fs.existsSync(path.join(Q, '.git'))) { fs.mkdirSync(Q, { recursive: true }); git('clone', `https://github.com/${ziel}.git`, '.'); } else git('pull', '--ff-only');
 const LISTE = ['app/main.mjs', 'app/preload.cjs', 'app/marke.mjs', 'app/package.json', 'app/package-lock.json', 'app/aktualisierung.json', 'app/kern', 'app/ui', 'app/test', 'browser-erweiterung', 'hand/hand.cs', 'hand/bauen.mjs', 'werkzeuge', 'claude_lokal_hook.py',
-  'update/veroeffentlichen.mjs', 'update/veroeffentlichen.cmd', 'update/schluessel.mjs', 'update/quellcode.mjs', 'update/ziel.json', 'update/icon', 'update/repo/banner.html'];
+  'update/veroeffentlichen.mjs', 'update/veroeffentlichen.cmd', 'update/schluessel.mjs', 'update/quellcode.mjs', 'update/ziel.json', 'update/icon', 'update/repo/banner.html', 'update/webseite'];
 for (const f of fs.readdirSync(Q)) if (f !== '.git') fs.rmSync(path.join(Q, f), { recursive: true, force: true });
 for (const f of LISTE) fs.cpSync(path.join(SYSTEM, f), path.join(Q, f), { recursive: true, filter: p => !/node_modules|__pycache__|\.log$|\.pem$/.test(p.slice(SYSTEM.length)) });
-for (const f of ['README.md', 'README.de.md', 'LICENSE', 'images']) fs.cpSync(path.join(hier, 'repo', f), path.join(Q, f), { recursive: true }); fs.copyFileSync(path.join(hier, 'repo', 'gitignore'), path.join(Q, '.gitignore'));
+for (const f of ['README.md', 'README.de.md', 'LICENSE', 'images', 'docs']) fs.cpSync(path.join(hier, 'repo', f), path.join(Q, f), { recursive: true }); fs.copyFileSync(path.join(hier, 'repo', 'gitignore'), path.join(Q, '.gitignore'));
 // Privates: Windows-Name dieses PCs, E-Mail-Adressen, Schluessel und Zugangsdaten
 const eigene = [os.userInfo().username, os.hostname()].filter(x => x.length > 3).map(x => x.replace(/[^\w-]/g, '.')), name = new RegExp(`(^|[^a-z])(${eigene.join('|')})([^a-z]|$)`, 'i');
 const GEHEIM = [/BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY/, /\b(gh[opsu]_|github_pat_|sk-|hf_|xox[bp]-|AKIA|AIza|tvly-)[A-Za-z0-9_-]{16,}/, /[\w.+-]+@(gmail|gmx|web|outlook|hotmail|icloud|t-online)\.\w+/i, /[A-Z]:\\+Users\\+(?!Public|\.\.\.|%|<)\w+/i];
