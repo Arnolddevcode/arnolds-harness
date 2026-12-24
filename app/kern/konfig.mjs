@@ -31,9 +31,20 @@ if (!fs.existsSync(tokenDatei)) fs.writeFileSync(tokenDatei, crypto.randomBytes(
 export const TOKEN = fs.readFileSync(tokenDatei, 'utf8').trim();
 
 const einstDatei = path.join(DATEN, 'einstellungen.json');
-export const einst = Object.assign({ modus: 'mittel', denken: 'high', ctx: '256k', tiefTrim: true, letzterOrdner: null, breite: 1180, hoehe: 800, waMeldung: 'weg', zuletzt: [],
-  meldungen: true, onlydelOk: false, browserGefragt: false, aussehen: 'system', schrift: 100, sendenMit: 'enter', claudeMd: true, regeln: [], skillsAn: [], skillsAus: [], mcp: [], mail: [], suche: { art: 'exa', id: '' } },
-  fs.existsSync(einstDatei) ? { sprache: 'de', ...lesenJson(einstDatei) } : { sprache: '' });      // vor 1.3.0 gab es nur Deutsch; '' = noch nicht gefragt
+const SICHER = path.join(DATEN, 'einstellungen.sicher.json');
+// Ist die Datei beschaedigt (Absturz, Virenscanner), gilt die letzte Sicherung. Die kaputte bleibt zum Nachsehen liegen
+export const einstZustand = { kaputt: false, ausSicherung: false };
+function einstLesen() {
+  const lies = p => { try { const j = JSON.parse(fs.readFileSync(p, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : null; } catch { return null; } };
+  const da = fs.existsSync(einstDatei), j = da ? lies(einstDatei) : null; if (j) return { sprache: 'de', ...j };                  // vor 1.3.0 gab es nur Deutsch
+  const s = lies(SICHER); if (!da && !s) return { sprache: '' };                                                                  // '' = noch nicht gefragt
+  einstZustand.kaputt = true; einstZustand.ausSicherung = !!s; if (da) try { fs.copyFileSync(einstDatei, path.join(DATEN, 'einstellungen.beschaedigt.json')); } catch {}
+  return s ? { sprache: 'de', ...s } : { sprache: '' };
+}
+export const einstSichern = () => { try { fs.copyFileSync(einstDatei, SICHER); } catch {} };
+export const STANDARD = { modus: 'mittel', denken: 'auto', ctx: '256k', tiefTrim: true, letzterOrdner: null, breite: 1180, hoehe: 800, waMeldung: 'weg', zuletzt: [],
+  meldungen: true, onlydelOk: false, browserGefragt: false, aussehen: 'system', schrift: 100, sendenMit: 'enter', claudeMd: true, regeln: [], skillsAn: [], skillsAus: [], mcp: [], mail: [], suche: { art: 'exa', id: '' } };
+export const einst = Object.assign(structuredClone(STANDARD), einstLesen());
 export function einstSpeichern() { schreibenJson(einstDatei, einst); }
 
 export function lesenJson(d, ersatz = {}) { try { return JSON.parse(fs.readFileSync(d, 'utf8')); } catch { return ersatz; } }
@@ -46,7 +57,7 @@ export function imOrdner(datei, ordner) {
 }
 // Der Datenordner der App ist fuer das Modell tabu (Token, Tresor, Gespraeche, Sicherungen, Einstellungen). Frei sind nur die Teile,
 // mit denen es arbeiten soll. Im Benchmark las das Modell sonst token.txt, weil der Pfad von Acode.md im Prompt steht.
-const FREI = ['Acode.md', 'ablage', 'bilder', 'anhaenge', 'skills'];
+const FREI = ['anleitungen', 'Acode.md', 'ablage', 'bilder', 'anhaenge', 'skills'];
 export function gesperrt(datei) {
   if (!imOrdner(datei, DATEN)) return false;
   const teil = path.relative(path.resolve(DATEN), path.resolve(datei)).split(/[\\/]/)[0];

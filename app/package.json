@@ -1,7 +1,7 @@
 {
   "name": "qwen-lokal",
   "productName": "Arnolds Harness",
-  "version": "1.5.6",
+  "version": "1.6.0",
   "description": "AI agent that runs entirely on your own PC",
   "author": "Arnolddev",
   "repository": "github:Arnolddevcode/arnolds-harness",
@@ -11,7 +11,7 @@
   "main": "main.mjs",
   "scripts": {
     "start": "node marke.mjs && electron .",
-    "test": "node test/bausteine.test.mjs && node test/hardware.test.mjs && node test/update.test.mjs && node test/erweitert.test.mjs && node test/sprache.test.mjs",
+    "test": "node test/bausteine.test.mjs && node test/syntax.test.mjs && node test/erkennen.test.mjs && node test/hardware.test.mjs && node test/update.test.mjs && node test/erweitert.test.mjs && node test/reparatur.test.mjs && node test/film.test.mjs && node test/update-ablauf.test.mjs && node test/sprache.test.mjs",
     "setup": "node ../hand/bauen.mjs dist/hand.exe && node ../browser-erweiterung/firefox.mjs && electron-builder --win"
   },
   "dependencies": {
@@ -19,6 +19,7 @@
     "imapflow": "^2.15.0",
     "mailparser": "^3.15.5",
     "pdfjs-dist": "^6.5.438",
+    "puppeteer-core": "^26.3.0",
     "ws": "^8.23.2"
   },
   "devDependencies": {
@@ -98,6 +99,7 @@
       ],
       "differentialPackage": false
     },
+    "afterPack": "./pruefsummen.cjs",
     "publish": null,
     "copyright": "Copyright (c) 2026 Arnolddev, MIT License"
   },

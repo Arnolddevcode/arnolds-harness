@@ -1,4 +1,4 @@
-<p align="center"><img src="images/banner.png" alt="Arnolds Harness. An AI agent that runs entirely on your own Windows PC."></p>
+<p align="center"><img src="images/banner-1.6.0.png" alt="Arnolds Harness 1.6.0. Up to 2.7 times as fast. Runs entirely on your own PC."></p>
 
 <p align="center">
 <a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=version&color=f2b84b&labelColor=14232a" alt="Version"></a>
@@ -7,6 +7,41 @@
 </p>
 
 <p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Download the installer</a></b> &nbsp;|&nbsp; <a href="README.de.md">Deutsch</a></p>
+
+<h3 align="center">Your own AI agent. On your own graphics card.<br>No subscription, no account, no message limit.</h3>
+
+<p align="center"><img src="images/scenes.gif" alt="Four animated 3D scenes: a lighthouse at sunset, a café in the rain, a street with houses and a mountain station in the snow"></p>
+
+<p align="center"><b>One prompt each. Built by a local model on a laptop with 8 GB of graphics memory.</b><br>The café took 33 minutes, the station 46. Both use the 3D kit that comes with 1.6.0: it measures the scene and tells the model what floats, is hidden or gets cut off.</p>
+
+## See what it builds
+
+**Games it writes and tests itself.** Breakout with five different figures and minigolf with five holes, each a single HTML file. A script plays them for this recording.
+
+![Two levels of a breakout game and a minigolf hole with a rotating bar, where the ball goes in with one shot](images/games.gif)
+
+**Films and ads as finished videos.** An animated Blender clip and an app commercial, made with the video and Blender kits of the app.
+
+![Two cartoon characters greet each other in a park, next to an ad for a vocabulary app](images/videos.gif)
+
+**Same prompt, one version apart.** Left 1.5.6, right 1.6.0 with check rounds, which Ultracode does now.
+
+![Left an almost empty meadow, right a street with houses, cars, people and dense grass](images/before-after.png)
+
+## Fast on hardware you already own
+
+Both sides run at their real speed, measured on an RTX 5060 laptop:
+
+![1.5.6 writes code at 38 tokens per second, 1.6.0 at 102](images/speed.gif)
+
+| | Measured on the RTX 5060 laptop (8 GB VRAM, 24 GB RAM) |
+|---|---|
+| **2.7 times** | as fast at writing as version 1.5.6 (38 to 102 tokens per second). Part of that comes from lifting a CPU limit in Windows |
+| **314,857 tokens** | read in one go with the 512K context. All three hidden facts were found |
+| **95 of 100 points** | in our own checklist test: two games, two 3D scenes and a scheduling program. Claude Sonnet got 100, and its scenes still look better. One run per task |
+| **0** | chats sent to an AI provider, unless you choose a cloud model yourself |
+
+## What it is
 
 Arnolds Harness reads and edits files, runs commands, searches the web, browses in its own built-in browser, operates your mouse and keyboard and looks at images. The language model runs on your own graphics card, so you need no account and no AI provider. If you want, you can also use other models, local or in the cloud. The app speaks English and German and asks for your language on first start.
 
@@ -17,19 +52,29 @@ Arnolds Harness reads and edits files, runs commands, searches the web, browses 
 | Area | What works |
 |---|---|
 | **Files and commands** | Reads, edits and tests projects. It keeps a backup of every file it changes |
+| **Ultracode** | A switch for large, hard tasks: it thinks in several rounds, then goes through your request point by point on the finished result and fixes what is missing or weak, in up to three rounds. Takes considerably longer |
+| **Built-in expertise** | Bundled guides for 3D scenes and web pages that the model loads by itself when they fit |
+| **Recreates a picture** | Give it a photo or screenshot and it rebuilds it in HTML, Three.js or Blender. It measures position, size and color of every object, calculates the camera from that, and compares its result with the original by numbers. The result is a hand-built scene, not a photo |
+| **Makes videos** | Ads, explainers, trailers and vertical clips as a finished MP4 with music. It builds the scenes itself, records them picture by picture, watches the result and corrects it. A 20 to 30 second video took about 15 to 25 minutes on an RTX 5060 laptop |
+| **Animated Blender clips** | Short films with characters that walk, look, grab and jump, with camera moves, light and a finished MP4. Needs [Blender](https://www.blender.org) installed. The model unloads itself while Blender renders |
 | **Built-in browser** | A browser on the right of the chat (Ctrl+B). The model opens, reads, clicks and fills in pages there. Sign-ins stay, in a profile of its own |
 | **Your own browser** | Edge, Chrome, Brave, Opera, Vivaldi and Firefox through the bundled [extension](#the-browser-extension), for pages with your own sign-ins |
 | **PC control** | Screenshots, mouse and keyboard for any program, such as Paint, WhatsApp or the Windows settings. [Esc stops it](#pc-control) |
 | **Unload model** | For Blender, games or other heavy programs the model can unload itself from graphics card and RAM, run the job, and load itself again afterwards |
-| **Models** | Qwen4 on your graphics card by default. Also Ollama, LM Studio, llama.cpp, your own server, or OpenAI, Anthropic and OpenRouter with your own key |
-| **Context window** | A slider from 8K up to 1 million tokens, as far as the model supports it. Click the number to type your own |
+| **Optimize for this PC** | One button tries different engine settings, measures the speed and keeps the fastest. Takes 5 to 12 minutes |
+| **Check and repair** | Checks app files, settings, chats, updates, services, engine and model server. Runs by itself after every start and fixes harmless things right away, or by hand with `/repair` |
+| **Models** | Arnold Fast, Standard or Quality on your graphics card by default, all based on Qwen4-35B-A3B. Also Ollama, LM Studio, llama.cpp, your own server, or OpenAI, Anthropic and OpenRouter with your own key |
+| **Finds what you have** | On first start it looks for models in Ollama, LM Studio, llama.cpp, Jan, KoboldCpp and vLLM on your PC and offers them. It only asks addresses on this PC and changes nothing |
+| **Context window** | A slider from 8K up to 1 million tokens, as far as the model supports it. Click the number to type your own. With less than 40 GB of RAM the local model starts with 128K for speed and grows in steps when a chat needs more. After a few quiet minutes it goes back to the fast small size by itself. A long chat takes RAM: about 2.6 GB at 256K, 5.2 GB at 512K and 10.3 GB at 1M. Tested on 24 GB of RAM and 8 GB of VRAM: 512K works, 1M does not fit, and the app then loads with 512K by itself |
 | **Attachments** | Images, PDF, Word, Excel, PowerPoint, text, and emails from your mailbox (read-only) |
 | **Skills** | Ready-made instructions from skills.sh and GitHub. It can find and install them itself |
 | **Plugins** | Services and programs through the open standard MCP |
 | **Instructions** | Your own rules in `Acode.md`, for everything or per project. It also reads `AGENTS.md` |
 | **Web search** | Exa without sign-in, or Brave, Tavily, Google and SearXNG with your own access |
-| **Thinking levels** | Low to Max, plus Ultracode for hard tasks. **Auto** lets Qwen pick the level for each message itself (about 1 s) and raises it one step after three failed steps in a row, up to Max |
+| **Thinking levels** | Low to Max. **Auto**, the default, lets Qwen pick the level for each message itself (about 1 s) and raises it one step after three failed steps in a row, up to Max |
 | **Advanced settings** | Engine, model build, VRAM reserve, KV cache, image reader and more, for people who like to tune |
+
+![The thinking levels from Off to Max, with the Ultracode switch below](images/ultracode.png)
 
 ![The settings with two connected plugins](images/plugins.png)
 
@@ -45,7 +90,7 @@ Arnolds Harness reads and edits files, runs commands, searches the web, browses 
 > [!WARNING]
 > **In Onlydel the agent can do almost anything on your PC without asking:** overwrite files, delete single files, run programs and send data to the internet. Its last safeguard stops it when a command deletes several things at once, and that check does not catch every case. Back up important files before you turn it on.
 
-At every level it also asks before buying, sending and deleting on websites, for files with credentials, and before installing skills and plugins. Before it takes over mouse and keyboard, it asks once per chat (not in Onlydel).
+At every level it also asks before buying, sending and deleting on websites (exception: in Onlydel not on pages served from your own PC, so it can test the forms it builds), for files with credentials, and before installing skills and plugins. Before it takes over mouse and keyboard, it asks once per chat (not in Onlydel).
 
 ## What you need
 
@@ -57,15 +102,17 @@ At every level it also asks before buying, sending and deleting on websites, for
 | **Disk space** | 52 to 64 GB free, depending on the model | |
 | **Download** | 36 to 44 GB, once | |
 
-The app detects your hardware and suggests a matching build of Qwen4-35B-A3B:
+The app detects your hardware and suggests one of three models. All three are Qwen4-35B-A3B, compressed to different sizes:
 
-| For example | Build | Size |
-|---|---|---|
-| RTX 5060 with 24 GB RAM | IQ2_S | 13.4 GB |
-| RTX 4070, RTX 5080, RX 9070 (XT) with 32 GB RAM | Q3_K_XXS | 14.5 GB |
-| RTX 4090 with 64 GB RAM, RX 7900 XTX with 32 GB RAM | Q4_K_S | 20.9 GB |
+| Model | Build | Size | Graphics card | For example |
+|---|---|---|---|---|
+| **Arnold Fast** | IQ2_S | 13.4 GB | 8 to 12 GB | RTX 5060, RTX 4070 |
+| **Arnold Standard** | Q3_K_XXS | 14.5 GB | 16 GB or more | RTX 5080, RX 9070 (XT) |
+| **Arnold Quality** | Q4_K_S | 20.9 GB | 24 GB or more | RTX 4090, RX 7900 XTX |
 
-**Speed on the RTX 5060 Laptop (8 GB, 24 GB RAM, plenty of RAM free):** 106 to 110 tokens per second for code, 64 to 77 for German text. It gets much slower when other programs fill the RAM.
+Two more builds are available under "Advanced". Only Arnold Fast has been tested by the developer so far.
+
+**Speed on the RTX 5060 Laptop (8 GB, 24 GB RAM, 128K context, optimized):** about 105 to 135 tokens per second for code and 90 to 105 for German text. It gets much slower when other programs fill the RAM. If Windows limits your CPU, the app tells you and offers to lift the limit.
 
 **AMD:** downloading and installing the engine is verified, running on a Radeon is not yet. Reports are welcome.
 
@@ -74,8 +121,15 @@ The app detects your hardware and suggests a matching build of Qwen4-35B-A3B:
 1. [Download the installer](https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe) and open it. Windows shows a warning because the program is not signed with a purchased certificate: choose "More info", then "Run anyway".
 2. Choose your language. The app then suggests a model, and one click downloads everything.
 3. While it downloads, the app offers to connect your own browser. You can skip that: the built-in browser works right away.
+4. When the model is loaded, run **Settings > Model > Optimize for this PC** once. The best number of CPU cores is different on every PC.
 
 Updates arrive by themselves. They are signed and checked before they are installed.
+
+### If something does not work
+
+**Settings > Repair** shows what is wrong and fixes it on request. **Copy report** gives you a text without your name that you can add to an issue.
+
+An antivirus such as Bitdefender sometimes removes parts of the app, because the setup has no paid certificate. The app then tells you which folders are affected. It never changes your antivirus: restore the files from quarantine there and add an exception for these folders yourself. Does version 1.5.6 or older no longer find updates? Then download the [latest setup](https://github.com/Arnolddevcode/arnolds-harness/releases/latest) once and install it over the old version. Your chats, settings and the model stay.
 
 ## PC control
 

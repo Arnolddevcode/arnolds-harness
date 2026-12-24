@@ -3,6 +3,8 @@ import { markdown, esc } from './markdown.js';
 import { Takt } from './takt.js';
 import * as E from './einstellungen.js';
 import * as B from './browser.js';
+import * as ST from './start.js';
+import { reglerMitWarnung, kurz, KMAX_STRATA, alsK, ausK } from './kontext.js';
 
 const $ = q => document.querySelector(q), ruf = window.qwen.ruf;
 const el = (tag, klasse = '', html = '') => { const e = document.createElement(tag); if (klasse) e.className = klasse; if (html) e.innerHTML = html; return e; };
@@ -25,17 +27,17 @@ const ZUSATZ = tx('Kaufen, Senden und Löschen auf Webseiten fragt in jeder Stuf
 
 // wort = was das Modell gesagt bekommt. Nur wenn es wechselt, muss das Gespraech neu eingelesen werden.
 const LEVEL = [
-  ['auto', 'Auto', tx('Qwen wählt bei jeder Nachricht selbst die passende Stufe (dauert etwa 1 s). Wechselt sie, liest es das Gespräch einmal neu ein.'), null],
+  ['auto', 'Auto', tx('Standard. Qwen wählt bei jeder Nachricht selbst die passende Stufe (dauert etwa 1 s). Wechselt sie, liest es das Gespräch einmal neu ein.'), null],
   ['aus', tx('Aus'), tx('Antwortet sofort. Schnell, macht aber mehr Fehler.'), 'aus'],
   ['low', 'Low', tx('Fasst sich kurz. Höchstens 1.000 Tokens Nachdenken je Schritt.'), 'low'],
   ['medium', 'Medium', tx('Denkt wie High, hört aber nach 2.500 Tokens auf.'), 'high'],
-  ['high', 'High', tx('Standard. Höchstens 12.000 Tokens.'), 'high'],
+  ['high', 'High', tx('Höchstens 12.000 Tokens Nachdenken je Schritt.'), 'high'],
   ['xhigh', 'xHigh', tx('Prüft gründlicher. Höchstens 24.000 Tokens.'), 'xhigh'],
   ['max', 'Max', tx('Denkt wie xHigh, darf aber bis 48.000 Tokens gehen. Das können viele Minuten sein.'), 'xhigh']
 ];
-const denkLevel = () => LEVEL.find(l => l[0] === (chat?.denken ?? einst.denken)) || LEVEL[4];
+const denkLevel = () => LEVEL.slice(1).find(l => l[0] === (chat?.denken ?? einst.denken)) || LEVEL[4];
 const denkAuto = () => chat ? !!chat.auto : einst.denken === 'auto';
-const denkName = () => denkAuto() && chat ? `Auto (${denkLevel()[1]})` : denkLevel()[1];
+const denkName = () => denkAuto() ? chat?.messages.length ? `Auto (${denkLevel()[1]})` : 'Auto' : denkLevel()[1];      // vor der ersten Nachricht ist noch nichts gewaehlt
 
 // ---------- Seitenleiste ----------
 function listeZeigen() {
@@ -61,14 +63,18 @@ function computerZeigen() {
   b.classList.toggle('an', an); b.ariaChecked = an; b.querySelector('em').textContent = an ? tx('an') : tx('aus');
 }
 function verbZeigen(v) {
-  verb = v; const s = v.server;
+  const war = verb?.server; verb = v; const s = v.server;
   const setz = (k, an, text, startet) => { const b = $(`[data-v=${k}]`); b.classList.toggle('an', an); b.classList.toggle('startet', !!startet); b.querySelector('em').textContent = text; };
-  setz('server', s.an, s.an ? tx`${Math.round(s.kontext / 1024)}K Kontext` : s.startet ? s.lage?.art === 'laedt' ? tx('wird eingerichtet') : tx('lädt') : s.eingerichtet === false ? tx('einrichten') : tx('aus'), s.startet); $('[data-v=whatsapp]').hidden = !eigenerPc;
+  setz('server', s.an, s.an ? s.voll > s.kontext ? tx`${kurz(s.kontext)}, wächst bis ${kurz(s.voll)}` : tx`${kurz(s.kontext)} Kontext` : s.startet ? s.lage?.art === 'laedt' ? tx('wird eingerichtet') : tx('lädt') : s.eingerichtet === false ? tx('einrichten') : tx('aus'), s.startet); $('[data-v=whatsapp]').hidden = !eigenerPc;
   const p = v.plugins || { an: 0, zahl: 0, fehler: 0 }; $('[data-v=plugins]').hidden = !p.zahl; setz('plugins', p.an > 0, p.fehler ? `${p.fehler} ${tx('getrennt')}` : `${p.an} ${tx('verbunden')}`); $('[data-v=plugins]').classList.toggle('fehler', p.fehler > 0);
   kopfZeigen(); setz('browser', v.browser, tx(v.browser ? 'verbunden' : 'aus')); setz('whatsapp', v.whatsapp.verbunden, tx(v.whatsapp.verbunden ? v.whatsapp.fern ? 'unterwegs' : 'verbunden' : 'aus'));
   if (v.browser && $('#dialog').open && $('#dialog').dataset.art === 'browser' && $('#dialog .wegweiser')) browserDialog();
-  if (s.an && $('#dialog').open && $('#dialog').dataset.art === 'server') { $('#dialog').close(); if (nachStart) { const f = nachStart; nachStart = null; f(); } else browserAnbieten(); }
+  if (s.an && $('#dialog').open && $('#dialog').dataset.art === 'server') { $('#dialog').close(); if (nachStart) { const f = nachStart; nachStart = null; f(); } else nachDemLaden(); }
+  else if (s.an && war && !war.an && !$('#dialog').open && !arbeitet()) nachDemLaden(true);
 }
+
+// Das Modell ist gerade zum ersten Mal fertig geladen: einmal anbieten, es auf diesen PC abzustimmen. Danach der Browser
+async function nachDemLaden(still) { if (await ST.optimierFrage() !== 'ja' && !still) browserAnbieten(); }
 
 // ---------- Verlauf ----------
 const unten = () => { const v = $('#verlauf'); return v.scrollHeight - v.scrollTop - v.clientHeight < 90; };
@@ -86,7 +92,7 @@ const WAS = {
   PowerShell: i => [i.hintergrund ? tx('Startet im Hintergrund') : tx('Führt aus'), i.command], Process: i => [i.aktion === 'beenden' ? tx('Beendet') : tx('Schaut nach'), i.id], TodoWrite: () => [tx('Aktualisiert den Plan'), ''], AskUser: i => [tx('Fragt dich'), i.frage],
   Computer: i => { const a = i.aktion, p = i.x != null ? ` ${i.x},${i.y}` : ''; return a === 'bild' ? [tx('Schaut auf den Bildschirm'), ''] : a === 'zoom' ? [tx('Schaut genauer hin'), ''] : a === 'tippen' ? [tx('Tippt'), String(i.text || '').slice(0, 60)] : a === 'taste' ? [tx('Drückt'), i.taste] : a === 'schritte' ? [tx('Bedient den PC'), tx`${(i.schritte || []).length} Schritte`] : a === 'fenster' ? [tx('Listet Fenster'), ''] : a === 'elemente' ? [tx('Liest die Bedienelemente'), i.titel || ''] : a === 'fokus' ? [tx('Holt Fenster nach vorne'), i.titel] : [tx('Klickt am PC'), a + p]; },
   WebSearch: i => [tx('Sucht im Web'), i.query], WebFetch: i => [tx('Liest Seite'), host(i.url)], BrowserOpen: i => [tx('Öffnet im Browser'), i.url], BrowserTabs: () => [tx('Listet Tabs'), ''], BrowserRead: i => [tx('Liest im Browser'), i.suche || ''], BrowserClick: i => [tx('Klickt'), `[${i.element ?? ''}]`], BrowserType: i => [tx('Tippt'), i.text], BrowserScroll: i => [tx('Scrollt'), i.richtung], BrowserScreenshot: () => [tx('Sieht sich die Seite an'), ''], BrowserClose: () => [tx('Schließt Tab'), ''],
-  Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageCrop: () => [tx('Sieht sich Details an'), ''],
+  Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageMeasure: i => [tx('Vermisst Bild'), name(i.bild || '')], ImageCrop: () => [tx('Sieht sich Details an'), ''], VideoRecord: i => [tx('Nimmt Video auf'), name(i.ziel || '')], VideoView: i => [tx('Sieht sich Video an'), name(i.datei || '')],
   ToolSearch: i => [tx('Sucht Werkzeug'), i.suche], Skill: i => [tx('Nutzt Skill'), i.name], SkillSearch: i => [tx('Sucht Skills'), i.suche], SkillInstall: i => [tx('Installiert Skill'), i.quelle], SkillCreate: i => [tx('Legt Skill an'), i.name], McpSearch: i => [tx('Sucht Plugins'), i.suche], McpAdd: i => [tx('Richtet Plugin ein'), i.name], Notizen: () => [SPRACHE === 'en' ? 'Notes' : 'Notizen', '']
 };
 const wasTut = (n, i, plugin, tool) => !plugin && WAS[n] ? WAS[n](i || {}) : [(plugin ? plugin + ': ' : '') + (tool || n).replace(/[_-]+/g, ' '), Object.values(i || {}).filter(x => ['string', 'number'].includes(typeof x)).join(', ')];
@@ -129,6 +135,17 @@ function gedanken(text, live) { const d = schritt(live ? 'denkt' : '', live ? tx
 const ohneBilder = t => t.replace(/^\s*SENDEBILD:.*$/gim, '').trim();
 function textBlock(t) { const d = el('div', 'qwen'), m = el('div', 'md'); m.innerHTML = markdown(ohneBilder(t)); d.append(m); return d; }
 
+// Ultracode: Ein Zwischenstand ist keine Antwort. Er steht eingeklappt in der Zeile der Pruefrunde, die danach beginnt
+function pruefZeile(m, text) {
+  const d = schritt('pruefung', tx`Prüfrunde ${m._pruefrunde} von höchstens ${m._pruefrunden}`, tx('geht deinen Auftrag am Ergebnis durch')), p = el('p', 'vorstand');
+  p.textContent = tx('Stand vor dieser Runde:'); d.innen.append(p, textBlock(text)); return d;
+}
+// Mitten in der Pruefung gestoppt: Dann ist der Zwischenstand das, was du hast
+function pruefungOffen() {
+  const d = [...document.querySelectorAll('#inhalt .pruefung')].at(-1); if (!d || arbeitet()) return;
+  for (let n = d.nextElementSibling; n; n = n.nextElementSibling) if (n.matches('.qwen, .ich')) return;
+  d.querySelector('.was').textContent = tx('Prüfung abgebrochen'); d.querySelector('.ziel').textContent = tx('das ist der letzte Stand'); d.querySelector('.vorstand').remove(); d.classList.add('offen'); d.querySelector('button').setAttribute('aria-expanded', true);
+}
 function nachrichtZeigen(m, frisch) {
   const z = $('#inhalt'); if (m._versteckt) return;
   if (m._zusammenfassung) { const t = el('div', 'trenner'); t.textContent = tx('Ab hier arbeitet Qwen mit einer Zusammenfassung'); const s = gedanken(m._zusammenfassung); s.querySelector('.was').textContent = tx('Zusammenfassung ansehen'); z.append(t, s); return; }
@@ -139,6 +156,7 @@ function nachrichtZeigen(m, frisch) {
     const ak = inhalt.filter(b => b._datei).map(b => b._datei);
     if (bl.length || t || ak.length) ichZeigen(t, bl, m._von === 'whatsapp', frisch, ak); return;
   }
+  if (m._pruefrunde) { for (const b of inhalt) if (b.type === 'thinking' && b.thinking.trim()) z.append(gedanken(b.thinking)); z.append(pruefZeile(m, inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n\n'))); return; }
   for (const b of inhalt) if (b.type === 'thinking' && b.thinking.trim()) z.append(gedanken(b.thinking)); else if (b.type === 'text' && ohneBilder(b.text)) z.append(textBlock(b.text)); else if (b.type === 'tool_use') z.append(werkzeugZeile(b, frisch));
   if (m._bilder?.length) z.append(bilder(m._bilder));
   if (m._gestoppt) hinweis(tx('Hier hast du gestoppt.'), false, m === chat.messages.at(-1) ? tx('Weitermachen') : '', async () => { const r = await ruf('senden', chat.id, { text: tx('Mach genau da weiter, wo du aufgehört hast.'), bilder: [] }); if (r?.art === 'server_aus') serverDialog(); });
@@ -151,7 +169,7 @@ const akte = n => { const d = el('div', 'akte', '<em></em><span></span>'); d.fir
 function ichZeigen(t, bl, wa, frisch, ak = []) { const d = el('div', 'ich' + (frisch ? ' frisch' : '')); if (wa) d.append(el('div', 'herkunft', tx('Per WhatsApp'))); if (bl.length) d.append(bilder(bl)); if (ak.length) { const a = el('div', 'akten'); a.append(...ak.map(x => akte(x.name))); d.append(a); } if (t) { const x = el('div'); x.textContent = t; d.append(x); } $('#inhalt').append(d); }
 function hinweis(t, fehler, knopf, tun, ...mehr) { const d = el('div', 'hinweis' + (fehler ? ' fehler' : '')); d.textContent = t; for (const [k, f] of [[knopf, tun], ...mehr]) if (k) { const b = el('button'); b.textContent = k; b.onclick = () => { d.remove(); f(); }; d.append(b); } $('#inhalt').append(d); return d; }
 // Qwen (Strata) neu starten und danach weitermachen: hilft, wenn die Engine festhaengt (z.B. nimmt keine Bilder mehr an)
-async function neuStarten() { nachStart = weiter; try { await ruf('serverNeustart'); ladeDialog(); } catch (e) { nachStart = null; hinweis(e.message, true); } }
+async function neuStarten() { nachStart = weiter; try { await ruf('serverNeustart', chat?.id); ladeDialog(); } catch (e) { nachStart = null; hinweis(e.message, true); } }
 
 // ---------- Live-Antwort ----------
 let live = null;
@@ -200,7 +218,7 @@ function zeigen() {
   for (const m of chat.messages) nachrichtZeigen(m);
   if (chat.strom) { liveNeu(); chat.strom.bloecke.forEach((b, i) => { if (b) { liveBlock(i, b.typ, b.name); live.b[i].text = b.text; } }); }
   if (arbeitet()) for (const d of schritte.values()) if (!d.matches('.gut, .fehler')) d.classList.add('laeuft');
-  const l = chat.messages.at(-1); if (!arbeitet() && l?.role === 'user' && !l._versteckt) hinweis(tx('Hier wurde unterbrochen.'), false, tx('Weitermachen'), weiter);
+  pruefungOffen(); const l = chat.messages.at(-1); if (!arbeitet() && l?.role === 'user' && !l._versteckt) hinweis(tx('Hier wurde unterbrochen.'), false, tx('Weitermachen'), weiter);
   $('#verlauf').scrollTop = 1e9; standZeigen(chat.status);
 }
 function startZeigen() {
@@ -212,14 +230,14 @@ function startZeigen() {
   s.append(h, p, w); $('#inhalt').append(s); standZeigen('ruhe');
 }
 const fremdesModell = () => { const m = chat?.modell || einst.standardModell; return m && m !== 'strata' ? (einst.modelle || []).find(x => x.id === m) || null : null; };
-const maxKontext = () => fremdesModell() ? chat?.maxKontext || fremdesModell().kontext : verb.server?.kontext || chat?.maxKontext || 262144, grenze = () => Math.min(chat?.grenze || Infinity, maxKontext() * 0.87);
+const maxKontext = () => fremdesModell() ? chat?.maxKontext || fremdesModell().kontext : verb.server?.voll || verb.server?.kontext || chat?.maxKontext || 262144, grenze = () => Math.min(chat?.grenze || Infinity, maxKontext() * 0.87);
 function kopfZeigen() {
   $('#titel').textContent = chat?.titel || tx('Neues Gespräch'); const t = chat?.tokens || 0, max = maxKontext(), gr = grenze(), k = $('#kontext');
   k.querySelector('.voll').style.strokeDasharray = `${t ? Math.max(2, Math.min(100, 100 * t / max)) : 0} 100`; k.querySelector('.strich').style.rotate = 360 * gr / max + 'deg'; k.classList.toggle('knapp', t > gr * 0.85);
   k.title = k.ariaLabel = tx`Kontext zu ${Math.round(100 * t / max)} % voll`;
   const o = $('#ordner'); o.textContent = chat?.projekt ? name(chat.ordner) : tx('Ohne Projekt'); o.title = chat?.ordner || tx('Projektordner wählen');
   const i = Math.max(0, STUFEN.findIndex(s => s[0] === (chat?.modus || einst.modus))); $('#stufe span').textContent = STUFEN[i][1]; $('#stufe').dataset.n = i + 1; $('#stufe').querySelectorAll('i').forEach((x, n) => x.classList.toggle('an', n <= i));
-  const f = fremdesModell(); $('#modell').textContent = f ? f.name : 'Qwen4'; $('#modell').classList.toggle('cloud', !!f?.cloud); $('#modell').title = f ? `${f.modell}${f.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}` : tx('Qwen4 35B auf diesem PC');
+  const f = fremdesModell(); $('#modell').textContent = f ? f.name : strataName(); $('#modell').classList.toggle('cloud', !!f?.cloud); $('#modell').title = f ? `${f.modell}${f.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}` : tx`${verb.server?.modell?.echt || 'Qwen4'} auf diesem PC`;
   const u = chat?.ultra; $('#denken').textContent = u ? `${denkName()} + Ultracode` : tx`Denken: ${denkName()}`; $('#denken').classList.toggle('ultra', !!u);
 }
 function planZeigen(frisch) {
@@ -292,6 +310,7 @@ async function senden() {
   if (!t && !anhang.length) { if (arbeitet()) ruf('stoppen', chat.id); return; }
   if (!chat) chat = await ruf('neu', {});
   if (offeneFrage && !anhang.length) { $('#text').value = ''; hoehe(); ruf('antworten', chat.id, offeneFrage.id, { ja: false, text: t }); return; }
+  if (verb.server?.optimiert && !fremdesModell()) return optimieren();      // Text bleibt stehen, der Fortschritt geht auf
   klebt = true; const r = await ruf('senden', chat.id, { text: t, bilder: anhang.filter(a => a.vorschau).map(a => a.pfad || a.vorschau), dateien: anhang.filter(a => !a.vorschau).map(a => a.pfad) });
   if (r.art === 'server_aus') return serverDialog(senden);          // Text bleibt stehen, bis der Server da ist
   $('#text').value = ''; anhang = []; anhangZeigen(); hoehe();
@@ -331,7 +350,7 @@ function mailDialog(konten) {
   d.querySelector('form').onsubmit = e => { e.preventDefault(); los(); }; los(); i.focus();
 }
 // ---------- "/": Befehle und Skills ----------
-const BEFEHLE = [[SPRACHE === 'en' ? 'new' : 'neu', tx('Neues Gespräch'), () => neu()], [SPRACHE === 'en' ? 'summarize' : 'zusammenfassen', tx('Gespräch verdichten, damit wieder Platz ist'), () => chat && ruf('zusammenfassen', chat.id)], [SPRACHE === 'en' ? 'save' : 'speichern', tx('Gespräch als Textdatei sichern'), () => chat && ruf('export', chat.id)], [SPRACHE === 'en' ? 'settings' : 'einstellungen', tx('Einstellungen öffnen'), () => E.auf()], ['skills', tx('Skills ansehen und installieren'), () => E.auf('skills')], ['plugins', tx('Plugins (MCP) verwalten'), () => E.auf('plugins')]];
+const BEFEHLE = [[SPRACHE === 'en' ? 'new' : 'neu', tx('Neues Gespräch'), () => neu()], [SPRACHE === 'en' ? 'summarize' : 'zusammenfassen', tx('Gespräch verdichten, damit wieder Platz ist'), () => chat && ruf('zusammenfassen', chat.id)], [SPRACHE === 'en' ? 'save' : 'speichern', tx('Gespräch als Textdatei sichern'), () => chat && ruf('export', chat.id)], [SPRACHE === 'en' ? 'settings' : 'einstellungen', tx('Einstellungen öffnen'), () => E.auf()], ['skills', tx('Skills ansehen und installieren'), () => E.auf('skills')], ['plugins', tx('Plugins (MCP) verwalten'), () => E.auf('plugins')], [SPRACHE === 'en' ? 'repair' : 'reparieren', tx('App prüfen und reparieren'), () => E.auf('reparatur')]];
 let bwahl = 0, bliste = [], bskills = null;
 async function befehleZeigen() {
   const b = $('#befehle'), m = /^\/([\w.-]*)$/.exec($('#text').value); if (!m) { b.hidden = true; bskills = null; return; }
@@ -356,12 +375,12 @@ function menue(knopf, punkte, kopf) {
   m.hidden = false; const r = knopf.getBoundingClientRect(), h = m.offsetHeight; m.style.left = Math.min(r.left, innerWidth - m.offsetWidth - 12) + 'px'; m.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + 'px'; (m.querySelector('button.an') || m.querySelector('button'))?.focus();
 }
 addEventListener('pointerdown', e => { if (!e.target.closest('#menue')) $('#menue').hidden = true; });
-async function aendern(w) { if (w.modus === 'onlydel' && (chat?.modus || einst.modus) !== 'onlydel' && !await onlydelWarnung()) return; if (!chat) { chat = await ruf('neu', {}); chats = await ruf('liste'); listeZeigen(); } const r = await ruf('setzen', chat.id, w); Object.assign(chat, { modus: r.modus, denken: r.denken, ultra: r.ultra, grenze: r.grenze, titel: r.titel, modell: r.modell, maxKontext: r.maxKontext }); Object.assign(einst, { modus: r.modus, denken: r.denken, ...(w.modell ? { standardModell: r.modell } : {}) }); kopfZeigen(); }
+async function aendern(w) { if (w.modus === 'onlydel' && (chat?.modus || einst.modus) !== 'onlydel' && !await onlydelWarnung()) return; if (!chat) { chat = await ruf('neu', {}); chats = await ruf('liste'); listeZeigen(); } const r = await ruf('setzen', chat.id, w); Object.assign(chat, { modus: r.modus, denken: r.denken, ultra: r.ultra, grenze: r.grenze, titel: r.titel, modell: r.modell, maxKontext: r.maxKontext }); Object.assign(einst, { modus: r.modus, denken: r.auto ? 'auto' : r.denken, ...(w.modell ? { standardModell: r.modell } : {}) }); kopfZeigen(); }
 $('#stufe').onclick = e => { const j = chat?.modus || einst.modus; menue(e.currentTarget, STUFEN.map(([id, t, k]) => ({ text: t, klein: k + (id === 'onlydel' ? ' ' + ZUSATZ : ''), an: id === j, tun: () => aendern({ modus: id }) }))); };
 $('#modell').onclick = e => {
   const jetzt = chat?.modell || einst.standardModell || 'strata', laeuft = arbeitet();
   const punkt = (id, text, klein) => ({ text, klein: laeuft ? tx('Wechsel geht, sobald die Antwort fertig ist.') : klein, an: id === jetzt, tun: () => { if (!laeuft) aendern({ modell: id }); } });
-  menue(e.currentTarget, [punkt('strata', 'Qwen4 35B', tx('Lokal auf diesem PC (Strata). Nichts verlässt den PC.')),
+  menue(e.currentTarget, [punkt('strata', strataName(), tx`${verb.server?.modell?.echt || 'Qwen4'}. Lokal auf diesem PC, nichts verlässt ihn.`),
     ...(einst.modelle || []).map(m => punkt(m.id, m.name, `${m.modell}, ${zahl(m.kontext)} Tokens${m.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}`)), null,
     { text: tx('Modelle verwalten …'), tun: () => E.auf('modell') }]);
 };
@@ -370,7 +389,7 @@ $('#denken').onclick = e => {
   // Gemessen liest der Server rund 1.700 Tokens je Sekunde
   const neu = l => t > 3000 && l[3] && l[3] !== j[3] ? tx` Wechsel liest das Gespräch einmal neu ein, etwa ${dauer(t / 1.7)}.` : '';
   menue(e.currentTarget, [...LEVEL.map(l => ({ text: l[1], klein: l[2] + neu(l), an: denkAuto() ? l[0] === 'auto' : l === j, tun: () => aendern({ denken: l[0] }) })), null,
-    { text: 'Ultracode', klein: tx('Für schwere Aufgaben: Qwen denkt nach, schreibt die wichtigen Notizen auf und denkt damit weiter, je nach Level bis zu fünfmal. Dauert länger. Gilt nur für dieses Gespräch.') + (j[0] === 'aus' ? tx(' Schaltet das Denken auf High.') : ''), schalter: true, ein: u, tun: () => aendern({ ultra: !u }) }]);
+    { text: 'Ultracode', klein: tx('Für große, schwere Aufgaben: Qwen denkt in mehreren Runden nach und prüft das Ergebnis am Ende bis zu dreimal gegen deinen Auftrag. Dauert deutlich länger. Gilt nur für dieses Gespräch.') + (j[0] === 'aus' ? tx(' Schaltet das Denken auf High.') : ''), schalter: true, ein: u, tun: () => aendern({ ultra: !u }) }]);
 };
 $('#ordner').onclick = e => {
   const gestartet = chat?.messages.length, waehlen = async () => { const r = await ruf('ordnerWaehlen', gestartet ? null : chat?.id); if (!r) return; einst.zuletzt = r.zuletzt; if (gestartet || !chat) neu(r.ordner); else { chat = r.chat; chats = await ruf('liste'); listeZeigen(); zeigen(); } };
@@ -398,15 +417,20 @@ function serverDialog(danach) {
   if (!verb.server?.eingerichtet) return einrichten();
   const d = dialog('server', tx`<h2>Qwen ist noch nicht geladen</h2><p>Das Modell liegt auf der Festplatte und muss in den Speicher. Das dauert etwa eine Minute.</p>
     <label><input type="radio" name="ctx" value="128k" ${einst.ctx === '128k' ? 'checked' : ''}><span>128K Kontext<small>Reicht für fast alles und lässt mehr Platz für Tempo</small></span></label>
-    <label><input type="radio" name="ctx" value="256k" ${einst.ctx !== '128k' ? 'checked' : ''}><span>256K Kontext<small>Für sehr lange Gespräche</small></span></label>
+    <label><input type="radio" name="ctx" value="256k" ${einst.ctx === '256k' ? 'checked' : ''}><span>256K Kontext<small>${einst.kontextWaechst ? tx('Startet schnell mit 128K und wächst, sobald ein Gespräch mehr braucht') : tx('Für sehr lange Gespräche')}</small></span></label>
+    <label><input type="radio" name="ctx" value="frei" ${['128k', '256k'].includes(einst.ctx) ? '' : 'checked'}><span>Eigene Größe<small>Von 8K bis 1 Mio Tokens</small></span></label><div data-frei></div>
     ${eigenerPc ? tx`<label><input type="checkbox" ${einst.tiefTrim ? 'checked' : ''}><span>RAM vorher tief aufräumen<small>Macht Antworten schneller, wenn viel offen ist. Windows fragt dafür einmal nach „Ja“.</small></span></label>` : ''}
     <div class="knoepfe">${eigenerPc ? '' : tx('<button class="knopf" data-modell>Anderes Modell</button>')}<button class="knopf" data-zu>Nicht jetzt</button><button class="knopf haupt">Modell laden</button></div>`);
   if (d.querySelector('[data-modell]')) d.querySelector('[data-modell]').onclick = () => einrichten();
-  d.querySelector('.haupt').onclick = async () => { einst.ctx = d.querySelector('[name=ctx]:checked').value; einst.tiefTrim = !!d.querySelector('[type=checkbox]')?.checked; await ruf('serverStart', { ctx: einst.ctx, tief: einst.tiefTrim }); ladeDialog(); };
+  let frei = ['128k', '256k'].includes(einst.ctx) ? '512k' : einst.ctx; const box = d.querySelector('[data-frei]'), freiZeigen = () => { box.hidden = d.querySelector('[name=ctx]:checked')?.value !== 'frei'; }; box.append(reglerMitWarnung({ ram: einst.ram, wert: ausK(frei), max: KMAX_STRATA, aendern: v => { frei = alsK(v); }, ziehen: v => { frei = alsK(v); } })); d.querySelectorAll('[name=ctx]').forEach(r => { r.onchange = freiZeigen; }); freiZeigen();
+  d.querySelector('.haupt').onclick = async () => { const wahl = d.querySelector('[name=ctx]:checked').value; einst.ctx = wahl === 'frei' ? frei : wahl; einst.tiefTrim = !!d.querySelector('[type=checkbox]')?.checked; await ruf('serverStart', { ctx: einst.ctx, tief: einst.tiefTrim, chat: chat?.id }); ladeDialog(); };
   d.querySelector('.haupt').focus();
 }
 const gb = n => Math.round(n).toLocaleString(LOKAL) + ' GB';
-const MODELLTEXT = { 'GSQ-RCO-Q4_K_S': tx('Beste Qualität'), 'GSQ-RCO-Q3_K_XL': tx('Sehr gute Qualität'), 'GSQ-RCO-Q3_K': tx('Gute Qualität'), 'GSQ-RCO-Q3_K_XXS': tx('Schnell'), 'GSQ-RCO-IQ2_S': tx('Klein, für 8-GB-Karten') };
+const STUFENTEXT = { fast: tx('Am kleinsten. Für Grafikkarten mit 8 bis 12 GB'), standard: tx('Genauer. Für Grafikkarten ab 16 GB'), quality: tx('Am genauesten. Für Grafikkarten ab 24 GB') };
+const passtText = (m, k) => !m.passt ? tx('Zu groß für diesen PC') : m.ganz ? (k.vram > 14 ? tx('Passt ganz auf die Grafikkarte') : tx('Läuft auf Karte und RAM verteilt')) : tx('Liegt zum Teil im RAM, dadurch langsamer');
+const modellWahl = (m, wahl, k) => `<label class="${m.passt ? '' : 'zu'}"><input type="radio" name="modell" value="${m.id}" ${m.id === wahl ? 'checked' : ''} ${m.passt ? '' : 'disabled'}><span>${m.stufe ? m.name : m.echt}${m.empfohlen ? tx(' <b>empfohlen</b>') : ''}<small>${m.stufe ? STUFENTEXT[m.stufe] + '. ' : ''}${passtText(m, k)}.</small><small class="echt">${m.stufe ? m.echt + ', ' : ''}${m.gb.toLocaleString(LOKAL)} GB</small></span></label>`;
+const strataName = () => verb.server?.modell?.name || 'Qwen4';
 async function einrichten(karte, vorher) {
   let d = karte ? $('#dialog') : dialog('setup', tx('<h2>Qwen einrichten</h2><p>Ich sehe nach, was in deinem PC steckt …</p><div class="balken"><i></i></div>'));
   const h = await ruf('hardware', karte), k = h.hw.karte; let { ordner, platz } = vorher || { ordner: h.ordner, platz: h.frei };
@@ -416,7 +440,7 @@ async function einrichten(karte, vorher) {
   if (!d.open || d.dataset.art !== 'setup') return;          // inzwischen geschlossen oder etwas anderes offen
   // Vorgewaehlt ist die erkannte Karte. Was nicht geht, steht mit da, damit klar ist, warum
   const erkannt = h.hw.karten?.find(x => x.geht)?.name, karten = (h.hw.karten || [k]).map(x => `<option ${x === k || x.name === k.name ? 'selected' : ''} ${x.geht ? '' : 'disabled'} value="${esc(x.name)}">${esc(x.name)}${x.geht ? `, ${gb(x.vram)}` : ` (${tx('geht nicht')})`}${x.name === erkannt ? ` (${tx('erkannt')})` : ''}</option>`).join('');
-  d = dialog('setup', tx`<h2>Qwen einrichten</h2><label class="gpu"><span>Grafikkarte</span><select class="feld" data-gpu>${karten}</select></label><p>Mit ${gb(k.vram)} Grafikspeicher und ${gb(Math.ceil(h.hw.ram))} RAM passen diese Modelle:</p><div class="modelle">${h.modelle.map(m => `<label class="${m.passt ? '' : 'zu'}"><input type="radio" name="modell" value="${m.id}" ${m.id === wahl ? 'checked' : ''} ${m.passt ? '' : 'disabled'}><span>${MODELLTEXT[m.id]}${m.empfohlen ? tx(tx(' <b>empfohlen</b>')) : ''}<small>${m.id.replace('GSQ-RCO-', '')}, ${m.gb.toLocaleString(LOKAL)} GB. ${!m.passt ? tx('Zu groß für diesen PC') : m.ganz ? (k.vram > 14 ? tx('Passt ganz auf die Grafikkarte') : tx('Läuft auf Karte und RAM verteilt')) : tx('Liegt zum Teil im RAM, dadurch langsamer')}${m.treffer ? tx`. ${m.treffer.toLocaleString(LOKAL)} % wie das Original` : ''}</small></span></label>`).join('')}</div>
+  d = dialog('setup', tx`<h2>Qwen einrichten</h2><label class="gpu"><span>Grafikkarte</span><select class="feld" data-gpu>${karten}</select></label><p>Mit ${gb(k.vram)} Grafikspeicher und ${gb(Math.ceil(h.hw.ram))} RAM passen diese Modelle:</p><div class="modelle">${h.modelle.filter(m => m.stufe).reverse().map(m => modellWahl(m, wahl, k)).join('')}<details ${h.modelle.some(m => m.id === wahl && !m.stufe) ? 'open' : ''}><summary>Erweitert</summary>${h.modelle.filter(m => !m.stufe).map(m => modellWahl(m, wahl, k)).join('')}</details></div>
     <div class="ort"><span><b></b><small></small></span><button class="knopf" data-ort>Ändern</button></div>
     <p class="klein">Geladen wird direkt von GitHub (Strata, die Engine) und Hugging Face (das Modell). Danach läuft alles ohne Internet auf deinem PC.</p><p class="fehlt" hidden></p>
     <div class="knoepfe"><button class="knopf" data-zu>Später</button><button class="knopf haupt"></button></div>`);
@@ -428,19 +452,53 @@ async function einrichten(karte, vorher) {
   los.onclick = async () => { einst.ctx = '128k'; await ruf('einrichten', { ordner, modell: m().id, marke: k.marke, karte: k.name, ctx: '128k' }); ladeDialog(); };
 }
 function ladeDialog() {
-  const d = dialog('server', tx(`<h2></h2><p class="was"></p><div class="balken"><i></i></div><p class="klein"></p><div class="knoepfe"><button class="knopf" data-ab>Abbrechen</button><button class="knopf haupt" data-weg>Im Hintergrund weiter</button></div>`));
-  d.querySelector('[data-weg]').onclick = () => { d.close(); browserAnbieten(); }; d.querySelector('[data-ab]').onclick = () => { nachStart = null; ruf('serverStopp'); d.close(); }; lageZeigen(lage);
+  const d = dialog('server', tx(`<h2></h2><p class="was"></p><div class="balken"><i></i></div><p class="klein"></p><div class="ort" data-cpu hidden><span><b></b><small></small></span><button class="knopf"></button></div><div class="knoepfe"><button class="knopf" data-ab>Abbrechen</button><button class="knopf haupt" data-weg>Im Hintergrund weiter</button></div>`));
+  d.querySelector('[data-weg]').onclick = () => { d.close(); browserAnbieten(); }; d.querySelector('[data-ab]').onclick = () => { nachStart = null; ruf('serverStopp'); d.close(); }; lageZeigen(lage); cpuZeigen();
+}
+// Bremst Windows die CPU, steht das beim Laden dabei, mit einem Knopf dagegen
+function cpuZeigen() {
+  const f = $('#dialog [data-cpu]'), c = verb.server?.cpu; if (!f || !c?.gebremst) return;
+  f.hidden = false; f.querySelector('b').textContent = c.max < 100 ? tx`Windows bremst deine CPU auf ${c.max} %` : tx('Der CPU-Boost ist ausgeschaltet'); f.querySelector('small').textContent = tx('Qwen schreibt dadurch langsamer. Mit voller Leistung wird der PC wärmer und lauter. Rückgängig geht es in den Einstellungen unter Modell.');
+  const k = f.querySelector('button'); k.textContent = tx('Volle Leistung'); k.onclick = async () => { k.disabled = true; try { const r = await ruf('cpuVoll'); f.querySelector('b').textContent = r.gebremst ? tx('Windows hat die Änderung nicht übernommen') : tx('Die CPU läuft jetzt mit voller Leistung'); f.querySelector('small').textContent = ''; k.hidden = !r.gebremst; } catch (e) { f.querySelector('small').textContent = e.message; } k.disabled = false; };
 }
 let lage = { art: 'aus' };
 function lageZeigen(l) {
   lage = l; if (verb.server) verb.server.lage = l;
   const d = $('#dialog'); if (!d.open || d.dataset.art !== 'server' || !d.querySelector('.was')) return;
-  if (l.art === 'fehler') { d.innerHTML = tx(`<h2>Das hat nicht geklappt</h2><p></p><pre class="roh" hidden></pre><div class="knoepfe"><button class="knopf" data-mehr>Einzelheiten</button><button class="knopf haupt">Nochmal versuchen</button></div>`); d.querySelector('p').textContent = l.text; d.querySelector('[data-mehr]').onclick = async e => { const r = d.querySelector('.roh'); r.hidden = false; r.textContent = await ruf('serverProtokoll'); e.target.remove(); }; d.querySelector('.haupt').onclick = () => serverDialog(nachStart); return; }
+  if (l.art === 'fehler') { d.innerHTML = tx(`<h2>Das hat nicht geklappt</h2><p></p><pre class="roh" hidden></pre><div class="knoepfe"><button class="knopf" data-mehr>Einzelheiten</button><button class="knopf" data-rep>Reparieren</button><button class="knopf haupt">Nochmal versuchen</button></div>`); d.querySelector('[data-rep]').onclick = () => { d.close(); E.auf('reparatur'); ruf('reparaturPruefen', true).catch(() => {}); }; d.querySelector('p').textContent = l.text; d.querySelector('[data-mehr]').onclick = async e => { const r = d.querySelector('.roh'); r.hidden = false; r.textContent = await ruf('serverProtokoll'); e.target.remove(); }; d.querySelector('.haupt').onclick = () => serverDialog(nachStart); return; }
   d.querySelector('h2').textContent = l.art === 'laedt' ? tx('Qwen wird eingerichtet') : tx('Qwen wird geladen'); d.querySelector('.was').textContent = l.text || tx('Gleich geht es los');
+  cpuZeigen();
   const i = d.querySelector('.balken i'); i.classList.toggle('fest', l.prozent != null); i.style.width = l.prozent != null ? Math.max(2, l.prozent) + '%' : '';
-  d.querySelector('.klein').textContent = l.art === 'laedt' ? tx('Das dauert je nach Internet eine halbe bis mehrere Stunden. Du kannst die App schließen, sie macht neben der Uhr weiter. Nach einer Unterbrechung geht es dort weiter, wo es aufgehört hat.') : nachStart ? tx('Deine Nachricht geht danach von allein raus.') : '';
+  d.querySelector('.klein').textContent = l.art === 'laedt' ? tx('Das dauert je nach Internet eine halbe bis mehrere Stunden. Du kannst die App schließen, sie macht neben der Uhr weiter. Nach einer Unterbrechung geht es dort weiter, wo es aufgehört hat.') : l.zuGross ? tx`${kurz(ausK(l.zuGross.gewollt))} passen nicht in den Speicher dieses PCs. Ich lade mit ${kurz(ausK(l.zuGross.statt))}.`: nachStart ? tx('Deine Nachricht geht danach von allein raus.') : '';
 }
 window.qwen.bei('server_lage', lageZeigen);
+// ---------- Die App hat bei der Selbstpruefung etwas gefunden, das sie nicht allein beheben darf ----------
+let repWartet = false;
+function reparaturMelden(r) {
+  if ($('#dialog').open) { if (!repWartet) $('#dialog').addEventListener('close', () => setTimeout(async () => { repWartet = false; const n = await ruf('reparaturStand'); if (n.zeigen && !n.laeuft) reparaturMelden(n); }, 800), { once: true }); repWartet = true; return; }      // erst, wenn das offene Fenster zu ist
+  ruf('reparaturGesehen'); const f = r.liste.filter(b => b.stand === 'fehler'), d = dialog('server', tx`<h2>Etwas stimmt nicht</h2><div class="repliste"></div><div class="knoepfe"><button class="knopf" data-zu>Später</button><button class="knopf haupt">Ansehen und beheben</button></div>`);
+  for (const b of f) { const p = el('p'), n = el('b'); n.textContent = b.name + ': '; p.append(n, b.text); d.querySelector('.repliste').append(p); } d.querySelector('.haupt').onclick = () => { d.close(); E.auf('reparatur'); };
+}
+// ---------- Fuer diesen PC optimieren ----------
+async function optimieren(direkt) {
+  const st = await ruf('optimierStand'); if (st.laeuft) return optimierDialog(st);
+  const c = verb.server?.cpu || {}; if (direkt && !c.gebremst) return optimierDialog(await ruf('optimieren', {}));      // schon zugestimmt, und es gibt nichts weiter zu entscheiden
+  const d = dialog('server', tx`<h2>Für diesen PC optimieren</h2><p>Die App lädt Qwen mehrmals mit anderen Einstellungen, misst das Tempo und behält die schnellsten. An der Qualität der Antworten ändert sich nichts.</p>
+    <p class="klein">Das dauert etwa 5 bis 12 Minuten. Schließ das Netzteil an und benutze den PC solange möglichst nicht, sonst stimmen die Messwerte nicht.</p>
+    ${c.gebremst ? tx`<label><input type="checkbox" data-voll checked><span>Volle CPU-Leistung einschalten<small>Windows bremst deine CPU. Mit voller Leistung wird der PC wärmer und lauter. Rückgängig geht es in den Einstellungen unter Modell.</small></span></label>` : ''}
+    <div class="knoepfe"><button class="knopf" data-zu>Nicht jetzt</button><button class="knopf haupt">Optimieren</button></div>`);
+  d.querySelector('.haupt').onclick = async () => { const b = d.querySelector('.haupt'); b.disabled = true; try { optimierDialog(await ruf('optimieren', { cpu: !!d.querySelector('[data-voll]')?.checked })); } catch (e) { b.disabled = false; let p = d.querySelector('.fehlt'); if (!p) { p = el('p', 'fehlt'); d.querySelector('.knoepfe').before(p); } p.textContent = e.message.replace(/^Error invoking remote method '\w+': (Error: )?/, ''); } };
+}
+function optimierDialog(st) {
+  const d = $('#dialog'); if (d.dataset.art !== 'optimieren' || !d.open) dialog('optimieren', tx`<h2></h2><p class="was"></p><div class="balken"><i class="fest"></i></div><div class="roh" hidden></div><div class="knoepfe"><button class="knopf" data-ab>Abbrechen</button><button class="knopf haupt" data-weg>Im Hintergrund weiter</button></div>`);
+  const e = st.ergebnis, q = x => d.querySelector(x), t = n => Math.round(n).toLocaleString(LOKAL);
+  q('h2').textContent = st.laeuft ? tx('Wird optimiert') : st.fehler ? tx('Optimierung beendet') : tx('Fertig');
+  q('.was').textContent = st.laeuft ? st.schritt ? tx`Versuch ${st.schritt} von höchstens ${st.von}: ${st.text}` : st.text : st.fehler || (e?.geaendert ? tx`Qwen schreibt jetzt ${t(e.nachher)} statt ${t(e.vorher)} Tokens je Sekunde. Die Einstellung ist gespeichert.` : tx`Deine Einstellungen waren schon die schnellsten (${t(e?.vorher || 0)} Tokens je Sekunde).`);
+  q('.balken').hidden = !st.laeuft; q('.balken i').style.width = Math.max(3, 100 * (st.schritt - 0.5) / (st.von || 6)) + '%';
+  const r = q('.roh'); r.hidden = !st.zeilen.length; r.textContent = st.zeilen.map(z => tx`${z.text}: ${t(z.tps)} Tokens je Sekunde`).join('\n');
+  q('[data-ab]').hidden = !st.laeuft; q('[data-ab]').onclick = () => { q('[data-ab]').disabled = true; ruf('optimierAbbruch'); }; q('[data-weg]').textContent = st.laeuft ? tx('Im Hintergrund weiter') : tx('Schließen'); q('[data-weg]').onclick = () => d.close();
+}
+window.qwen.bei('optimieren', st => { const d = $('#dialog'); if (d.open && d.dataset.art === 'optimieren') optimierDialog(st); });
 // ---------- Update ----------
 function updateZeigen(u) { const b = $('#update'); b.hidden = u.art !== 'bereit'; b.querySelector('span').textContent = tx`Version ${u.version} ist bereit`; b.onclick = () => {
   const d = dialog('update', tx`<h2>Version ${esc(u.version)} ist bereit</h2><p class="notizen"></p><p class="klein">Die App startet dafür kurz neu. Deine Gespräche und das Modell bleiben. Ohne Klick wird das Update beim nächsten Beenden eingespielt.</p><div class="knoepfe"><button class="knopf" data-zu>Später</button><button class="knopf haupt">Jetzt neu starten</button></div>`);
@@ -515,8 +573,14 @@ const hell = matchMedia('(prefers-color-scheme: light)'), thema = () => ruf('the
 // ---------- Anfang ----------
 const a = await ruf('anfang'); chats = a.chats; einst = a.einst; eigenerPc = a.eigen; thema(); verbZeigen(a.verbindungen); computerZeigen(); listeZeigen();
 B.bereit({ zoom: () => (einst.schrift || 100) / 100 });
-E.bereit({ einst, eigen: eigenerPc, STUFEN, LEVEL, dialog, serverDialog, einrichten, browserDialog, waDialog, onlydelWarnung, verb: () => verb, chat: () => chat, vorgeben: fuegeEin, geaendert: () => { kopfZeigen(); computerZeigen(); }, listeNeu: async () => { chat = null; chats = await ruf('liste'); listeZeigen(); zeigen(); } });
+E.bereit({ neuigkeiten: v => ST.neuigkeiten(v, { vonHand: true }), modellwahl: async () => ST.modellwahl(await ruf('modelleSuchen'), { vonHand: true }), optimieren, reparaturMelden, einst, eigen: eigenerPc, STUFEN, LEVEL, dialog, serverDialog, einrichten, browserDialog, waDialog, onlydelWarnung, verb: () => verb, chat: () => chat, vorgeben: fuegeEin, geaendert: () => { kopfZeigen(); computerZeigen(); }, listeNeu: async () => { chat = null; chats = await ruf('liste'); listeZeigen(); zeigen(); } });
+ST.bereit({ ruf, dialog, el, einst, optimieren, einrichten, verb: () => verb, geaendert: () => { kopfZeigen(); neu(); } });
+window.qwen.bei('ende', d => window.intro.ende(d.text)); window.qwen.bei('schliessen', ST.schliessenFragen);
 const letzter = localStorage.chat; if (letzter && chats.some(c => c.id === letzter)) await oeffnen(letzter); else zeigen();
+// Ganz neu hier: noch hinter dem Vorhang nachsehen, welche Modelle schon auf dem PC sind. Die Sprache kommt danach, darum hier nur Namen und Zahlen
+let funde = []; const neuHier = !verb.server.eingerichtet && !einst.modelle?.length && !einst.gesucht;
+if (neuHier && einst.sprache) { window.intro.text(tx('Sehe nach, welche Modelle du schon hast')); window.qwen.bei('fund', f => window.intro.fund(f.zahl === 1 ? tx`${f.name}: 1 Modell` : tx`${f.name}: ${f.zahl} Modelle`)); funde = await ruf('modelleSuchen').catch(e => { console.error('Modellsuche:', e.message); return []; }); if (funde.some(f => f.modelle.length)) { window.intro.text(tx('Gefunden')); await new Promise(r => setTimeout(r, 1100)); } }
+await window.intro.fertig();
 // Erster Start: zuerst die Sprache. Beide Sprachen in einem Dialog, weil noch keine gewaehlt ist
 if (!einst.sprache) await new Promise(res => {
   const d = dialog('sprache', '<h2>Language / Sprache</h2><p>You can change this later in the settings.<br>Das lässt sich später in den Einstellungen ändern.</p><div class="sprachen"><button class="knopf" lang="en" data-l="en">English</button><button class="knopf" lang="de" data-l="de">Deutsch</button></div>');
@@ -524,5 +588,6 @@ if (!einst.sprache) await new Promise(res => {
   d.querySelector(`[data-l=${SPRACHE}]`).classList.add('haupt'); d.querySelector(`[data-l=${SPRACHE}]`).focus(); d.addEventListener('close', res, { once: true });
 });
 // Nur fragen, wenn das Gespraech (oder neue Gespraeche) wirklich Qwen auf diesem PC brauchen
-if (!verb.server.an && !verb.server.startet && !fremdesModell()) serverDialog();
+const neueVersion = await ruf('neuheiten'); let abgestimmt = false; if (neueVersion) abgestimmt = await ST.neuigkeiten(neueVersion);
+if (!abgestimmt) { if (neuHier && funde.some(f => f.modelle.length)) await ST.modellwahl(funde); else if (!verb.server.an && !verb.server.startet && !fremdesModell()) serverDialog(); }
 $('#text').focus(); hoehe();

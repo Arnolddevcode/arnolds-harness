@@ -1,22 +1,24 @@
 // Neue Version fuer alle bereitstellen:  veroeffentlichen.cmd 1.2.0 "Was ist neu"
 // Baut das Setup, unterschreibt es und laedt es zu GitHub. Nur bauen und unterschreiben: --nur-bauen anhaengen.
+// Danach genau dieses gepruefte Setup hochladen, ohne neu zu bauen: --nur-hochladen anhaengen.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { spawnSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
 import { oeffnen, neuer } from '../app/kern/update.mjs';
 const hier = path.dirname(fileURLToPath(import.meta.url)), app = path.join(hier, '..', 'app'), fertig = path.join(hier, 'fertig');
-const [version, ...r] = process.argv.slice(2), nurBauen = r.includes('--nur-bauen'), notizen = r.filter(x => x !== '--nur-bauen').join(' ');
+const [version, ...r] = process.argv.slice(2), nurBauen = r.includes('--nur-bauen'), nurHoch = r.includes('--nur-hochladen'), notizen = r.filter(x => !/^--nur-(bauen|hochladen)$/.test(x)).join(' ');
 const K = JSON.parse(fs.readFileSync(path.join(app, 'aktualisierung.json'), 'utf8')), ziel = fs.existsSync(path.join(hier, 'ziel.json')) ? JSON.parse(fs.readFileSync(path.join(hier, 'ziel.json'), 'utf8')) : null;   // { github: 'name/arnolds-harness' }
 const halt = t => { console.error('FEHLER: ' + t); process.exit(1); }, lauf = (exe, args, o = {}) => { const p = spawnSync(exe, args, { stdio: 'inherit', ...o }); if (p.status !== 0) halt(`${path.basename(exe)} ist fehlgeschlagen.`); };
 if (!/^\d+\.\d+\.\d+$/.test(version || '')) halt('Version fehlt, zum Beispiel 1.2.0');
-for (const t of ['hardware', 'update', 'bausteine', 'sprache', 'erweitert']) lauf(process.execPath, [path.join(app, 'test', t + '.test.mjs')]);
+if (!nurHoch) for (const t of ['syntax', 'erkennen', 'hardware', 'update', 'bausteine', 'sprache', 'erweitert', 'reparatur', 'update-ablauf', 'film']) lauf(process.execPath, [path.join(app, 'test', t + '.test.mjs')]);
 const pj = path.join(app, 'package.json'), p = JSON.parse(fs.readFileSync(pj, 'utf8'));
+if (nurHoch && version !== p.version) halt(`Gebaut ist ${p.version}, nicht ${version}.`);
 if (version !== p.version) { if (!neuer(version, p.version)) halt(`Die neue Version muss hoeher sein als ${p.version}.`); p.version = version; fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n'); }
 // Hilfsprogramm fuer die PC-Steuerung und Firefox-Fassung der Erweiterung frisch bauen (hand.exe kann von der laufenden App belegt sein, darum eigener Ordner)
 fs.mkdirSync(path.join(app, '..', 'hand', 'dist'), { recursive: true });
 // Nur neu bauen, wenn hand.cs sich geaendert hat: jede neue exe verliert den Ruf beim Virenschutz (gemeldete Fehlalarme gelten je Datei)
-{ const exe = path.join(app, '..', 'hand', 'dist', 'hand.exe'), cs = path.join(app, '..', 'hand', 'hand.cs');
+if (!nurHoch) { const exe = path.join(app, '..', 'hand', 'dist', 'hand.exe'), cs = path.join(app, '..', 'hand', 'hand.cs');
   if (!fs.existsSync(exe) || fs.statSync(cs).mtimeMs > fs.statSync(exe).mtimeMs) lauf(process.execPath, [path.join(app, '..', 'hand', 'bauen.mjs'), path.join('dist', 'hand.exe')]); }
-lauf(process.execPath, [path.join(app, '..', 'browser-erweiterung', 'firefox.mjs')]);
-lauf(process.execPath, [path.join(app, 'node_modules', 'electron-builder', 'cli.js'), '--win', '--x64', '--publish', 'never'], { cwd: app });
+if (!nurHoch) lauf(process.execPath, [path.join(app, '..', 'browser-erweiterung', 'firefox.mjs')]);
+if (!nurHoch) lauf(process.execPath, [path.join(app, 'node_modules', 'electron-builder', 'cli.js'), '--win', '--x64', '--publish', 'never'], { cwd: app });
 // Immer derselbe Dateiname: so bleibt der Link fuer Freunde gleich. ALT haelt die Links aus der Zeit als "Qwen Lokal" am Leben.
 // 'produkt' bleibt qwen-lokal: Version 1.1.0 nimmt nur Updates mit diesem Wort an.
 const datei = 'Arnolds-Harness-Setup.exe', ALT = 'Qwen-Lokal-Setup.exe', b = fs.readFileSync(path.join(hier, 'bau', `Arnolds-Harness-Setup-${version}.exe`));

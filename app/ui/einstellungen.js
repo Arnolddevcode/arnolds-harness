@@ -1,14 +1,14 @@
 // Einstellungen: eigene Ansicht ueber dem Fenster. Aenderungen gelten sofort, es gibt keinen Speichern-Knopf (ausser bei Acode.md).
 import { tx, LOKAL, SPRACHE } from './sprache.js';
 import { esc } from './markdown.js';
-import { regler, KMAX_STRATA, alsK, ausK } from './kontext.js';
+import { regler, reglerMitWarnung, KMAX_STRATA, alsK, ausK } from './kontext.js';
 const $ = q => document.querySelector(q), ruf = window.qwen.ruf;
 const el = (tag, klasse = '', html = '') => { const e = document.createElement(tag); if (klasse) e.className = klasse; if (html) e.innerHTML = html; return e; };
 const mb = n => n > 1e9 ? (n / 1e9).toLocaleString(LOKAL, { maximumFractionDigits: 1 }) + ' GB' : Math.max(1, Math.round(n / 1e6)).toLocaleString(LOKAL) + ' MB';
 const klar = e => String(e?.message || e).replace(/^Error invoking remote method 'ruf': (Error: )?/, '');
 let k = {}, s = {}, seite = 'allgemein';                     // k = was app.js mitgibt, s = Stand aus dem Hauptprozess
 
-const SEITEN = [['allgemein', tx('Allgemein')], ['modell', tx('Modell')], ['freigaben', tx('Freigaben')], ['anweisungen', tx('Anweisungen')], ['skills', 'Skills'], ['plugins', 'Plugins'], ['suche', tx('Websuche')], ['mail', tx('E-Mail')], ['verbindungen', tx('Browser und Handy')], ['daten', tx('Daten')], ['erweitert', tx('Erweitert')], ['info', tx('Info und Updates')]];
+const SEITEN = [['allgemein', tx('Allgemein')], ['modell', tx('Modell')], ['freigaben', tx('Freigaben')], ['anweisungen', tx('Anweisungen')], ['skills', 'Skills'], ['plugins', 'Plugins'], ['suche', tx('Websuche')], ['mail', tx('E-Mail')], ['verbindungen', tx('Browser und Handy')], ['daten', tx('Daten')], ['erweitert', tx('Erweitert')], ['reparatur', tx('Reparatur')], ['info', tx('Info und Updates')]];
 
 // ---------- Bausteine ----------
 const titel = (t, p) => { const h = el('h2'); h.textContent = t; const l = [h]; if (p) { const x = el('p', 'vor'); x.textContent = p; l.push(x); } return l; };
@@ -31,17 +31,23 @@ const BAU = {
       zeile(tx('Aussehen'), '', auswahl([['system', tx('Wie Windows')], ['dark', tx('Dunkel')], ['light', tx('Hell')]], e.aussehen, v => setze({ aussehen: v }), tx('Aussehen'))),
       zeile(tx('Schriftgröße'), '', auswahl([[90, '90 %'], [100, '100 %'], [110, '110 %'], [125, '125 %'], [150, '150 %']].map(([a, b]) => [String(a), b]), String(e.schrift), v => setze({ schrift: Number(v) }), tx('Schriftgröße'))),
       zeile(tx('Nachricht senden mit'), tx('Die andere Taste macht eine neue Zeile.'), auswahl([['enter', 'Enter'], ['strg', tx('Strg + Enter')]], e.sendenMit, v => setze({ sendenMit: v }), tx('Senden mit'))),
+      zeile(tx('Kreuz am Fenster'), tx('Im Hintergrund laufen Aufgaben weiter, du findest die App neben der Uhr.'), auswahl([['', tx('Nachfragen')], ['tray', tx('Im Hintergrund bleiben')], ['ende', tx('Ganz beenden')]], e.schliessen, v => setze({ schliessen: v }), tx('Kreuz am Fenster'))),
+      zeile(tx('Animation beim Starten und Beenden'), tx('Aus: Das Fenster blendet nur kurz ein und aus.'), schalter(e.animation, v => setze({ animation: v }), tx('Animation beim Starten und Beenden'))),
+      zeile(tx('Was ist neu'), tx('Zeigt noch einmal, was diese Version kann.'), knopf(tx('Ansehen'), async () => { zu(); k.neuigkeiten(await ruf('version')); })),
       zeile(tx('Windows-Meldungen'), tx('Wenn eine Aufgabe fertig ist oder eine Frage wartet und du gerade woanders bist.'), schalter(e.meldungen, v => setze({ meldungen: v }), tx('Meldungen'))),
       unter(tx('Tasten')));
     const d = el('dl', 'tasten'); for (const [a, b] of [[tx('Strg + N'), tx('Neues Gespräch')], [tx('Strg + O'), tx('Dateien anhängen')], [tx('Strg + Komma'), tx('Einstellungen')], [tx('Umschalt + Tab'), tx('Freigabe-Stufe wechseln')], [tx('Strg + Enter'), tx('Anfrage erlauben')], ['Esc', tx('Anfrage ablehnen oder stoppen')], ['/', tx('Befehle und Skills')]]) { const t = el('dt'), x = el('dd'); t.textContent = a; x.textContent = b; d.append(t, x); } z.append(d);
   },
   modell: z => {
     const e = s.einst, v = k.verb().server, l = v.lage || {};
-    z.append(...titel(tx('Modell'), tx('Qwen4 rechnet auf deinem PC, nichts verlässt ihn. Weitere Modelle kannst du unten hinzufügen, lokal oder in der Cloud.')), unter('Qwen4 35B'),
-      zeile(v.an ? tx('Modell ist geladen') : v.startet ? tx('Modell lädt gerade') : tx('Modell ist nicht geladen'), [s.modell && s.modell.replace('GSQ-RCO-', 'Qwen4 35B, '), l.tps ? tx`zuletzt ${Math.round(l.tps)} Tokens je Sekunde` : ''].filter(Boolean).join(', '), v.startet ? null : knopf(v.an ? tx('Entladen') : tx('Laden …'), async () => { if (v.an) await ruf('serverStopp'); else k.serverDialog(); }, v.an ? '' : 'haupt')),
-      zeile(tx('Kontext'), tx('Wie viel Text das Modell gleichzeitig im Blick hat. Weniger lässt mehr Platz für Tempo. Zahl anklicken zum Eintippen. Gilt ab dem nächsten Laden.'), regler({ wert: ausK(e.ctx), max: KMAX_STRATA, aendern: v => setze({ ctx: alsK(v) }) })),
+    z.append(...titel(tx('Modell'), tx('Qwen4 rechnet auf deinem PC, nichts verlässt ihn. Weitere Modelle kannst du unten hinzufügen, lokal oder in der Cloud.')), unter(v.modell?.name || 'Qwen4'),
+      zeile(v.an ? tx('Modell ist geladen') : v.startet ? tx('Modell lädt gerade') : tx('Modell ist nicht geladen'), [v.modell?.echt, l.tps ? tx`zuletzt ${Math.round(l.tps)} Tokens je Sekunde` : ''].filter(Boolean).join(', '), v.startet ? null : knopf(v.an ? tx('Entladen') : tx('Laden …'), async () => { if (v.an) await ruf('serverStopp'); else k.serverDialog(); }, v.an ? '' : 'haupt')),
+      zeile(tx('Kontext'), tx('Wie viel Text das Modell gleichzeitig im Blick hat. Weniger lässt mehr Platz für Tempo. Zahl anklicken zum Eintippen. Gilt ab dem nächsten Laden.'), reglerMitWarnung({ ram: e.ram, wert: ausK(e.ctx), max: KMAX_STRATA, aendern: v => setze({ ctx: alsK(v) }) })),
       zeile(tx('Nachdenken in neuen Gesprächen'), k.LEVEL.find(x => x[0] === e.denken)?.[2] || '', auswahl(k.LEVEL.map(x => [x[0], x[1]]), e.denken, async x => { await setze({ denken: x }); zeig(); }, tx('Nachdenken'))));
-    if (s.eigen) z.append(zeile(tx('RAM vor dem Laden tief aufräumen'), tx('Macht Antworten schneller, wenn viel offen ist. Windows fragt dafür einmal nach.'), schalter(e.tiefTrim, x => setze({ tiefTrim: x }), tx('RAM aufräumen'))));
+    if (v.eingerichtet !== false) z.append(zeile(tx('Für diesen PC optimieren'), tx('Probiert verschiedene Einstellungen aus, misst das Tempo und behält die schnellste. Dauert 5 bis 12 Minuten.'), knopf(v.optimiert ? tx('Fortschritt') : tx('Optimieren …'), () => { zu(); k.optimieren(); })));
+    z.append(zeile(tx('Kontext wächst mit'), tx('Lädt mit 128K und wechselt erst auf mehr, wenn ein Gespräch es braucht. Der Wechsel dauert etwa zwei Minuten. Danach geht es nach vier Minuten Ruhe von selbst zurück, denn mit kleinem Kontext antwortet Qwen schneller.'), schalter(e.kontextWaechst, x => setze({ kontextWaechst: x }), tx('Kontext wächst mit'))));
+    const c = v.cpu || {}; if (c.gebremst || c.geaendert) z.append(zeile(c.gebremst ? c.max < 100 ? tx`Windows bremst deine CPU auf ${c.max} %` : tx('Der CPU-Boost ist ausgeschaltet') : tx('Volle CPU-Leistung ist an'), c.gebremst ? tx('Qwen schreibt dadurch langsamer. Gilt nur am Netzteil. Der PC wird wärmer und lauter.') : tx('Von dieser App eingestellt, nur am Netzteil.'), knopf(c.gebremst ? tx('Volle Leistung') : tx('Rückgängig'), async () => { const r = await ruf(c.gebremst ? 'cpuVoll' : 'cpuZurueck'); v.cpu = r; zeig(); })));
+    if (s.eigen) z.append(zeile(tx('RAM vor dem Laden tief aufräumen'), l.aufraeumen === 'blockiert' ? tx('Beim letzten Laden hat dein Virenschutz das Aufräumen blockiert.') : l.aufraeumen === 'fehler' ? tx('Beim letzten Laden hat das Aufräumen nicht geklappt. Einzelheiten stehen unten im Protokoll.') : tx('Macht Antworten schneller, wenn viel offen ist. Windows fragt dafür einmal nach.'), schalter(e.tiefTrim, x => setze({ tiefTrim: x }), tx('RAM aufräumen'))));
     else z.append(zeile(tx('Anderes Modell'), tx('Zeigt, welche Modelle zu deinem PC passen.'), knopf(tx('Auswählen …'), () => { k.einrichten(); })));
     weitereModelle(z);
     const p = el('pre', 'roh'); p.hidden = true; z.append(zeile(tx('Protokoll des Servers'), tx('Hilft bei Fehlern.'), knopf(tx('Anzeigen'), async b => { p.hidden = !p.hidden; b.textContent = p.hidden ? tx('Anzeigen') : tx('Ausblenden'); p.textContent = await ruf('serverProtokoll') || tx('Noch leer.'); })), p);
@@ -55,14 +61,17 @@ const BAU = {
       zeile('Strata', g ? `${tx('Version')} ${g.version}, ${g.ordner}` : tx('Noch nicht eingerichtet.'), g ? knopf(tx('Ordner zeigen'), () => ruf('pfadZeigen', g.ordner)) : null),
       zeile(tx('Modell neu laden'), tx('Beendet Qwen und lädt es mit den Werten von dieser Seite.'), knopf(tx('Neu laden'), async () => { await ruf('serverNeustart'); melden(tx('Qwen wird neu geladen.'), true); })),
       unter(tx('Modell und Quantisierung')));
-    for (const q of r.quants) z.append(zeile(q.id.replace('GSQ-RCO-', ''), tx`${q.gb.toLocaleString(LOKAL)} GB, Download ${q.laden} GB, während der Einrichtung ${q.platz} GB frei nötig${q.treffer ? tx`, ${q.treffer.toLocaleString(LOKAL)} % gleiche Wörter wie das volle Modell` : ''}`, g?.modell === q.id ? Object.assign(el('span', 'marke'), { textContent: tx('aktiv') }) : null));
+    for (const q of r.quants) z.append(zeile(q.name === 'Qwen4-35B-A3B' ? q.echt : `${q.name} (${q.echt})`, tx`${q.gb.toLocaleString(LOKAL)} GB, Download ${q.laden} GB, während der Einrichtung ${q.platz} GB frei nötig${q.treffer ? tx`, ${q.treffer.toLocaleString(LOKAL)} % gleiche Wörter wie das volle Modell` : ''}`, g?.modell === q.id ? Object.assign(el('span', 'marke'), { textContent: tx('aktiv') }) : null));
     if (!r.eigen) z.append(zeile(tx('Andere Quantisierung'), tx('Zeigt, was zu deinem PC passt, und lädt sie erst nach deiner Zustimmung herunter.'), knopf(tx('Auswählen …'), () => k.einrichten())));
     z.append(unter(tx('Modellstart')),
-      zeile(tx('Kontext'), tx('Grün 64K, Blau 128K (Standard), Rot 256K. Weniger lässt mehr Speicher für Tempo. Zahl anklicken zum Eintippen.'), regler({ wert: ausK(s.einst.ctx), max: KMAX_STRATA, aendern: v => setze({ ctx: alsK(v) }) })),
+      zeile(tx('Kontext'), tx('Von 8K bis 1 Mio Tokens. Blau ist der Standard. Weniger lässt mehr Speicher für Tempo. Zahl anklicken zum Eintippen.'), reglerMitWarnung({ ram: s.einst.ram, wert: ausK(s.einst.ctx), max: KMAX_STRATA, aendern: v => setze({ ctx: alsK(v) }) })),
       zeile(tx('Gesprächsspeicher (KV-Cache)'), tx('q4_0 braucht halb so viel Speicher, kann aber ungenauer werden.') + std('kv'), auswahl([['standard', tx('Strata entscheidet')], ['int8', 'int8'], ['q4_0', 'q4_0'], ['k8v4', 'k8v4'], ['fp16', 'fp16']], w.kv, x => neu({ kv: x }), tx('KV-Cache'))),
       zeile(tx('Vorschau-Wörter (Drafter)'), tx('Rät Wörter voraus, damit Antworten schneller kommen.') + std('drafting'), auswahl([['standard', tx('Strata entscheidet')], ['auto', 'auto'], ['dflash2', 'DFlash2'], ['mtp', 'MTP'], ['off', tx('aus')]], w.drafting, x => neu({ drafting: x }), tx('Drafter'))),
       zeile(tx('VRAM-Reserve in MiB'), tx('So viel Grafikspeicher bleibt frei. Weniger heißt schneller, aber zu wenig kann den Start abbrechen. 0 = Strata entscheidet (640).') + std('vramReserve'), zahlFeld(w.vramReserve, 0, 4096, x => neu({ vramReserve: x }), tx('VRAM-Reserve'))),
+      zeile(tx('CPU-Kerne für Qwen'), tx('0 = Strata entscheidet: ein Kern je Arbeiter, nie der zweite Thread. Der Task-Manager zeigt dann oft nur 50 %, das ist richtig so. Mehr ist meist langsamer, weil alle auf den langsamsten Kern warten.') + std('kerne'), zahlFeld(w.kerne, 0, 64, x => neu({ kerne: x }), tx('CPU-Kerne für Qwen'))),
       zeile(tx('Bilder lesen mit'), tx('Die Grafikkarte braucht dafür eigenen Speicher, der dann dem Modell fehlt.') + std('bild'), auswahl([['cpu', tx('Prozessor')], ['gpu', tx('Grafikkarte')], ['off', tx('aus (keine Bilder)')]], w.bild, x => neu({ bild: x }), tx('Bilder lesen mit'))),
+      zeile(tx('Engine lernt mit'), tx('Merkt sich, welche Teile des Modells du wirklich brauchst, und legt sie beim nächsten Laden zuerst auf die Grafikkarte. Bleibt auf deinem PC.') + std('lernen'), [knopf(tx('Vergessen'), async () => { try { await ruf('gelerntesLoeschen'); melden(tx('Gelerntes gelöscht.'), true); } catch (y) { melden(klar(y)); } }), schalter(w.lernen, x => neu({ lernen: x }), tx('Engine lernt mit'))]),
+      ...(w.bild === 'cpu' ? [zeile(tx('Bildleser nur bei Bedarf'), tx('Gibt 1 GB RAM für mehr Tempo frei, solange keine Bilder kommen. Das erste Bild dauert dafür etwa 15 Sekunden.') + std('bildBedarf'), schalter(w.bildBedarf, x => neu({ bildBedarf: x }), tx('Bildleser nur bei Bedarf')))] : []),
       zeile(tx('Bild-Tokens'), tx('Mehr Tokens zeigen feinere Details, kosten aber Zeit. Gemessen: 1024 liest kleine Schrift, 2048 bringt nichts mehr.') + std('bildTokens'), zahlFeld(w.bildTokens, 256, 4096, x => neu({ bildTokens: x }), tx('Bild-Tokens'))),
       unter(tx('Eigene Startangaben')));
     const zf = feld(tx('Zusätzliche Angaben für strata launch'), '--set beispiel=1', 'text', w.zusatz), zb = knopf(tx('Übernehmen'), () => neu({ zusatz: zf.value }));
@@ -98,7 +107,7 @@ const BAU = {
     };
     const liste = (art, name, vor) => { const l = s.skills.filter(x => x.art === art); if (!l.length && art !== 'eigen') return; z.append(unter(name)); if (vor) z.append(Object.assign(el('p', 'vor'), { textContent: vor })); if (!l.length) z.append(Object.assign(el('p', 'vor'), { textContent: tx('Noch keine. Such oben einen aus oder sag dem Modell im Gespräch, was es können soll.') }));
       for (const x of l) z.append(zeile(x.name, x.beschreibung.length > 220 ? x.beschreibung.slice(0, 220) + ' …' : x.beschreibung, [art === 'eigen' ? knopf(tx('Löschen'), async () => { if (await ruf('skillEntfernen', x.name)) neuLaden(); }) : null, schalter(x.an, v => ruf('skillSchalten', x.name, v), x.name)].filter(Boolean))); };
-    liste('eigen', tx('Deine Skills')); liste('projekt', tx('Aus diesem Projekt')); liste('fremd', tx('Von anderen Programmen'), tx('Gefunden in .claude und .agents. Jeder eingeschaltete Skill verlängert den Anfang jedes Gesprächs ein wenig.'));
+    liste('eigen', tx('Deine Skills')); liste('projekt', tx('Aus diesem Projekt')); liste('eingebaut', tx('In der App dabei'), tx('Fachwissen für bestimmte Aufgaben. Das Modell lädt es selbst, wenn es passt.')); liste('fremd', tx('Von anderen Programmen'), tx('Gefunden in .claude und .agents. Jeder eingeschaltete Skill verlängert den Anfang jedes Gesprächs ein wenig.'));
     z.append(zeile(tx('Ordner mit deinen Skills'), tx('Ein Skill ist ein Ordner mit einer SKILL.md.'), knopf(tx('Öffnen'), () => ruf('skillOrdner'))));
   },
   plugins: z => {
@@ -150,14 +159,28 @@ const BAU = {
       zeile(tx('Ordner der App'), s.daten.pfad, knopf(tx('Öffnen'), () => ruf('datenOrdner'))), zeile(tx('Gespräche'), tx`${s.daten.chats} Gespräche, mit Bildern und Sicherungen ${mb(s.daten.groesse)}`, knopf(tx('Alle löschen …'), async () => { if (await ruf('alleLoeschen')) { await k.listeNeu(); neuLaden(); } })),
       zeile(tx('Dieses Gespräch als Datei'), tx('Als Text in Markdown, ohne Gedanken des Modells.'), knopf(tx('Speichern …'), async () => { if (!k.chat()) throw new Error(tx('Öffne zuerst ein Gespräch.')); await ruf('export', k.chat().id); })));
   },
+  reparatur: async z => {
+    const r = await ruf('reparaturStand'); if (seite !== 'reparatur' || !z.isConnected) return; reparaturZeigen(z, r); if (!r.zeit && !r.laeuft) ruf('reparaturPruefen', true).catch(e => melden(klar(e)));
+  },
   info: z => {
     const u = s.update, t = u.art === 'bereit' ? tx`Version ${u.version} ist geladen und bereit.` : u.art === 'laedt' ? tx`Version ${u.version} wird geladen.` : u.moeglich ? tx('Die App sucht alle 6 Stunden von selbst. Geladen wird im Hintergrund, eingespielt beim Beenden.') : tx('Diese Fassung läuft direkt aus dem Quellordner und aktualisiert sich nicht selbst.');
     const kopf = el('div', 'kopfbild'), i = el('img'); i.src = 'icon.png'; i.alt = ''; const x = el('div'); x.append(...titel('Arnolds Harness', `Version ${s.version}`)); kopf.append(i, x);
     z.append(kopf, zeile('Updates', t, !u.moeglich ? null : u.art === 'bereit' ? knopf(tx('Jetzt neu starten'), async () => { if (await ruf('updateEinspielen') === 'arbeitet') melden(tx('Das Modell arbeitet gerade noch.')); }, 'haupt') : knopf(tx('Jetzt suchen'), async b => { b.textContent = tx('Sucht …'); s.update = await ruf('updatePruefen'); zeig(); if (s.update.art !== 'bereit') melden(s.update.fehler ? s.update.fehler : tx('Du hast die neueste Version.'), !s.update.fehler); })),
+      zeile(tx('Etwas funktioniert nicht?'), tx('Prüft Dateien, Einstellungen, Updates, Dienste und Modell-Server und behebt, was geht.'), knopf(tx('Prüfen und reparieren'), () => auf('reparatur'))),
       zeile(tx('Was drinsteckt'), tx('Modell Qwen4 35B, Engine Strata, Electron, MCP SDK, ImapFlow, pdf.js. Alle frei nutzbar.')));
   }
 };
 
+// ---------- Reparatur ----------
+function reparaturZeigen(z, r) {
+  z.textContent = ''; const f = r.liste.filter(b => b.stand === 'fehler'), b = el('div', 'reihe'), geht = f.filter(x => x.behebbar);
+  z.append(...titel(tx('Reparatur'), tx('Prüft Dateien, Einstellungen, Updates, Dienste und Modell-Server. Läuft kurz nach jedem Start von selbst und behebt Harmloses gleich. An deinem Virenscanner ändert die App nie etwas.')));
+  const s = el('p', 'repstand'); s.textContent = r.laeuft ? tx`Prüft … ${r.liste.length} fertig` : !r.zeit ? tx('Noch nicht geprüft.') : f.length ? f.length === 1 ? tx('Ein Problem gefunden.') : tx`${f.length} Probleme gefunden.` : tx('Alles in Ordnung.'); s.classList.toggle('schlecht', !r.laeuft && f.length > 0); z.append(s);
+  if (geht.length && !r.laeuft) b.append(knopf(geht.length === 1 ? tx('Problem beheben') : tx('Alles beheben'), () => ruf('reparaturBeheben', null), 'haupt'));
+  const n = knopf(tx('Gründlich prüfen'), () => ruf('reparaturPruefen', true)); n.disabled = r.laeuft; b.append(n, knopf(tx('Bericht kopieren'), async () => { await ruf('reparaturBericht'); melden(tx('Kopiert. Dein Name steht nicht darin.'), true); })); z.append(b);
+  for (const g of r.getan) { const p = el('p', 'repgetan ' + (g.ok ? 'gut' : 'schlecht')); p.textContent = `${g.name}: ${g.text}`; z.append(p); }
+  const rang = { fehler: 0, hinweis: 1, ok: 2 }; for (const x of [...r.liste].sort((a, c) => rang[a.stand] - rang[c.stand])) { const w = zeile(x.name, x.text || tx('In Ordnung.'), x.behebbar && x.stand !== 'ok' && !r.laeuft ? knopf(x.knopf || tx('Beheben'), () => ruf('reparaturBeheben', x.id)) : null); w.classList.add('rep', 'r-' + x.stand); if (x.ordner) { const o = el('div', 'roh'); o.textContent = x.ordner.join('\n'); w.firstChild.append(o); } z.append(w); }
+}
 // ---------- Dialoge ----------
 async function skillAnsehen(quelle) {
   melden(tx('Lädt die Anleitung …'), true); let h; try { h = await ruf('skillHolen', quelle); } catch (e) { return melden(klar(e)); } $('#einstMeldung').hidden = true;
@@ -177,7 +200,8 @@ function weitereModelle(z) {
   const e = s.einst, l = e.modelle || [];
   z.append(unter(tx('Weitere Modelle')), Object.assign(el('p', 'vor'), { textContent: tx('Jedes Gespräch kann ein anderes Modell nehmen: Wähle es unten im Chat neben dem Nachdenken. Bei Cloud-Modellen geht alles, was im Gespräch steht, an den Anbieter, auch Dateien, die das Modell liest.') }));
   for (const m of l) z.append(zeile(m.name, `${m.modell}, ${m.kontext.toLocaleString(LOKAL)} Tokens, ${m.cloud ? tx('Cloud') : tx('lokal')}${m.hat ? tx(', Schlüssel gespeichert') : ''}`, [knopf(tx('Ändern …'), () => modellDialog(m)), knopf(tx('Entfernen'), async () => { const r = await ruf('modellEntfernen', m.id); if (r) { neuEinst(r); zeig(); } })]));
-  if (l.length) z.append(zeile(tx('Modell für neue Gespräche'), tx('Ändert sich auch, wenn du im Chat ein anderes wählst.'), auswahl([['strata', 'Qwen4 35B'], ...l.map(m => [m.id, m.name])], e.standardModell, async v => { neuEinst(await ruf('einstSetzen', { standardModell: v })); }, tx('Modell für neue Gespräche'))));
+  if (l.length) z.append(zeile(tx('Modell für neue Gespräche'), tx('Ändert sich auch, wenn du im Chat ein anderes wählst.'), auswahl([['strata', k.verb().server?.modell?.name || 'Qwen4'], ...l.map(m => [m.id, m.name])], e.standardModell, async v => { neuEinst(await ruf('einstSetzen', { standardModell: v })); }, tx('Modell für neue Gespräche'))));
+  z.append(zeile(tx('Auf diesem PC suchen'), tx('Findet Modelle in Ollama, LM Studio, llama.cpp, Jan, KoboldCpp und vLLM.'), knopf(tx('Suchen'), () => { zu(); k.modellwahl(); })));
   z.append(zeile(tx('Modell hinzufügen'), tx('Ollama, LM Studio, llama.cpp oder ein eigener Server auf diesem PC, oder ein Cloud-Anbieter mit deinem Schlüssel.'), knopf(tx('Hinzufügen …'), () => modellDialog(null))));
 }
 async function modellDialog(m) {
@@ -254,5 +278,7 @@ export function bereit(kontext) {
   $('#einstZu').onclick = zu;
   // Der Stand von Plugins und Modell aendert sich von selbst. Nicht neu malen, solange jemand tippt.
   const frisch = () => { if (offen() && !$('#einstInhalt').contains(document.activeElement?.closest('input:not([type=radio]), textarea, select'))) neuLaden(); };
+  window.qwen.bei('reparatur', r => { if (r.oeffnen) auf('reparatur'); else if (offen() && seite === 'reparatur') { const z = $('#einstInhalt'); if (z) reparaturZeigen(z, r); } if (r.zeigen && !r.laeuft) { if (offen() && seite === 'reparatur') ruf('reparaturGesehen'); else k.reparaturMelden?.(r); } });
+  ruf('reparaturStand').then(r => { if (r.zeigen && !r.laeuft) k.reparaturMelden?.(r); });      // gefunden, bevor das Fenster da war
   window.qwen.bei('erweitert', () => { if (['plugins', 'skills'].includes(seite)) frisch(); }); window.qwen.bei('verbindungen', () => { if (['modell', 'verbindungen'].includes(seite)) setTimeout(frisch, 50); }); window.qwen.bei('update', u => { if (offen() && seite === 'info') { Object.assign(s.update, u); zeig(); } });
 }

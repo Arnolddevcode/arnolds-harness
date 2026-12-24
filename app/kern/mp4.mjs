@@ -1,0 +1,20 @@
+// Kleiner MP4-Schreiber: ein Bildstrom (H.264) und auf Wunsch ein Ton (AAC), beides fertig kodiert von Chromium (WebCodecs).
+// So braucht niemand ffmpeg. Der Kopf steht vorn, damit das Video beim Hochladen sofort abspielbar ist.
+const u8 = n => Buffer.from([n & 255]), u16 = n => { const b = Buffer.alloc(2); b.writeUInt16BE(n & 65535); return b; }, u32 = n => { const b = Buffer.alloc(4); b.writeUInt32BE(Math.round(n) >>> 0); return b; };
+const box = (art, ...t) => { const i = Buffer.concat(t); return Buffer.concat([u32(i.length + 8), Buffer.from(art, 'latin1'), i]); }, voll = (art, v, f, ...t) => box(art, u8(v), Buffer.from([f >> 16 & 255, f >> 8 & 255, f & 255]), ...t), null_ = n => Buffer.alloc(n);
+const MATRIX = Buffer.concat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(u32));
+const gruppen = l => { const r = []; for (const x of l) if (r.length && r.at(-1)[1] === x) r.at(-1)[0]++; else r.push([1, x]); return r; };
+// bild: { breite, hoehe, fps, avcC: Buffer, teile: [{ d: Buffer, key }] }, ton: { rate, kanaele, asc: Buffer, teile: [Buffer] (je 1024 Abtastwerte) }
+export function mp4({ bild, ton = null }) {
+  const T = bild.fps * 1000, schritt = 1000, dauerB = bild.teile.length * schritt, spuren = [], ftyp = box('ftyp', Buffer.from('isom', 'latin1'), u32(512), Buffer.from('isomiso2avc1mp41', 'latin1'));
+  const spur = (id, art, mass, dauer, teile, eintrag, dts, extra) => ({ teile, kopf: ab => box('trak',
+    voll('tkhd', 0, 3, u32(0), u32(0), u32(id), u32(0), u32(dauer / mass * 1000), null_(8), u16(0), u16(0), u16(art === 'soun' ? 256 : 0), u16(0), MATRIX, u32((art === 'vide' ? bild.breite : 0) * 65536), u32((art === 'vide' ? bild.hoehe : 0) * 65536)),
+    box('mdia', voll('mdhd', 0, 0, u32(0), u32(0), u32(mass), u32(dauer), u16(0x55c4), u16(0)), voll('hdlr', 0, 0, u32(0), Buffer.from(art, 'latin1'), null_(12), Buffer.from(art === 'vide' ? 'Bild\0' : 'Ton\0', 'latin1')),
+      box('minf', art === 'vide' ? voll('vmhd', 0, 1, null_(8)) : voll('smhd', 0, 0, null_(4)), box('dinf', voll('dref', 0, 0, u32(1), voll('url ', 0, 1))),
+        box('stbl', voll('stsd', 0, 0, u32(1), eintrag), voll('stts', 0, 0, u32(1), u32(teile.length), u32(dts)), ...extra, voll('stsc', 0, 0, u32(1), u32(1), u32(teile.length), u32(1)), voll('stsz', 0, 0, u32(0), u32(teile.length), ...teile.map(t => u32(t.length))), voll('stco', 0, 0, u32(1), u32(ab)))))) });
+  const bt = bild.teile.map(t => t.d); spuren.push(spur(1, 'vide', T, dauerB, bt, box('avc1', null_(6), u16(1), null_(16), u16(bild.breite), u16(bild.hoehe), u32(0x480000), u32(0x480000), u32(0), u16(1), null_(32), u16(24), u16(65535), box('avcC', bild.avcC), box('colr', Buffer.from('nclx', 'latin1'), u16(1), u16(1), u16(1), u8(0))), schritt, [voll('stss', 0, 0, ...(k => [u32(k.length), ...k.map(u32)])(bild.teile.map((t, i) => t.key ? i + 1 : 0).filter(Boolean)))]));
+  if (ton?.teile.length) { const dsc = (tag, ...t) => { const i = Buffer.concat(t); return Buffer.concat([u8(tag), Buffer.from([128, 128, 128, i.length]), i]); }; spuren.push(spur(2, 'soun', ton.rate, ton.teile.length * 1024, ton.teile, box('mp4a', null_(6), u16(1), null_(8), u16(ton.kanaele), u16(16), u32(0), u32(ton.rate * 65536), voll('esds', 0, 0, dsc(3, u16(2), u8(0), dsc(4, u8(0x40), u8(0x15), null_(3), u32(192000), u32(192000), dsc(5, ton.asc)), dsc(6, u8(2))))), 1024, [])); }
+  const dauer = Math.max(dauerB / T, ton?.teile.length ? ton.teile.length * 1024 / ton.rate : 0) * 1000, moov = orte => box('moov', voll('mvhd', 0, 0, u32(0), u32(0), u32(1000), u32(dauer), u32(0x10000), u16(256), null_(10), MATRIX, null_(24), u32(spuren.length + 1)), ...spuren.map((s, i) => s.kopf(orte[i])));
+  const lang = moov(spuren.map(() => 0)).length; let o = ftyp.length + lang + 8; const orte = spuren.map(s => { const a = o; o += s.teile.reduce((n, t) => n + t.length, 0); return a; }), daten = Buffer.concat(spuren.flatMap(s => s.teile));
+  return Buffer.concat([ftyp, moov(orte), u32(daten.length + 8), Buffer.from('mdat', 'latin1'), daten]);
+}

@@ -4,6 +4,7 @@ import { tx } from './sprache.mjs';
 import { einst, einstSpeichern, neueId } from './konfig.mjs';
 import * as tresor from './tresor.mjs';
 import * as F from './fremd.mjs';
+import { modellName, ort } from './strata.mjs';
 
 // Vorlagen: Adresse und Art sind vorausgefuellt. cloud = Gespraeche verlassen den PC. denken = Server versteht reasoning_effort.
 export const VORLAGEN = [
@@ -69,6 +70,6 @@ export async function abrufen(w) {
 // Fuer den Systemprompt: welches Modell antwortet
 export function beschreibung(id) {
   const a = id && id !== STRATA && finde(id);
-  if (!a) return tx('Qwen4 35B A3B, laeuft lokal auf diesem PC (Strata).');
+  if (!a) { const m = modellName(ort()?.modell); return tx`${m.name} (Grundmodell ${m.echt}), laeuft lokal auf diesem PC (Strata).`; }
   return lokal(a.url) ? tx`${a.modell}, laeuft lokal ueber ${a.name}.` : tx`${a.modell} bei ${a.name} (Cloud). Was im Gespraech steht, geht an diesen Anbieter.`;
 }

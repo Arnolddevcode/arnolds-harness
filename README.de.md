@@ -1,4 +1,4 @@
-<p align="center"><img src="images/banner.png" alt="Arnolds Harness. Ein KI-Agent, der ganz auf deinem eigenen Windows-PC läuft."></p>
+<p align="center"><img src="images/banner-1.6.0-de.png" alt="Arnolds Harness 1.6.0. Bis zu 2,7-mal so schnell. Läuft komplett auf deinem PC."></p>
 
 <p align="center">
 <a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=Version&color=f2b84b&labelColor=14232a" alt="Version"></a>
@@ -7,6 +7,41 @@
 </p>
 
 <p align="center"><b><a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe">Setup herunterladen</a></b> &nbsp;|&nbsp; <a href="README.md">English</a></p>
+
+<h3 align="center">Dein eigener KI-Agent. Auf deiner eigenen Grafikkarte.<br>Kein Abo, kein Konto, kein Nachrichtenlimit.</h3>
+
+<p align="center"><img src="images/scenes.gif" alt="Vier animierte 3D-Szenen: Leuchtturm bei Sonnenuntergang, Café im Regen, Straße mit Häusern und Bergbahnhof im Schnee"></p>
+
+<p align="center"><b>Je ein Auftrag. Gebaut von einem lokalen Modell auf einem Laptop mit 8 GB Grafikspeicher.</b><br>Das Café dauerte 33 Minuten, der Bahnhof 46. Beide nutzen den 3D-Baukasten aus 1.6.0: Er vermisst die Szene und sagt dem Modell, was schwebt, verdeckt oder abgeschnitten ist.</p>
+
+## Das baut er
+
+**Spiele, die er selbst schreibt und testet.** Breakout mit fünf verschiedenen Figuren und Minigolf mit fünf Bahnen, jeweils eine einzige HTML-Datei. In der Aufnahme spielt ein Skript.
+
+![Zwei Level eines Breakout-Spiels und eine Minigolfbahn mit drehendem Balken, auf der der Ball mit einem Schlag ins Loch rollt](images/games.gif)
+
+**Filme und Werbung als fertige Videos.** Ein animierter Blender-Clip und ein Werbespot für eine App, gebaut mit dem Video- und dem Blender-Baukasten der App.
+
+![Zwei Zeichentrickfiguren begrüßen sich im Park, daneben Werbung für eine Vokabel-App](images/videos.gif)
+
+**Derselbe Auftrag, eine Version Unterschied.** Links 1.5.6, rechts 1.6.0 mit Prüfrunden, wie sie jetzt Ultracode macht.
+
+![Links eine fast leere Wiese, rechts eine Straße mit Häusern, Autos, Menschen und dichtem Gras](images/before-after.png)
+
+## Schnell auf Hardware, die du schon hast
+
+Beide Seiten laufen im echten Tempo, gemessen auf einem Laptop mit RTX 5060:
+
+![1.5.6 schreibt Code mit 38 Tokens pro Sekunde, 1.6.0 mit 102](images/speed.gif)
+
+| | Gemessen auf dem Laptop mit RTX 5060 (8 GB Grafikspeicher, 24 GB RAM) |
+|---|---|
+| **2,7-mal** | so schnell beim Schreiben wie Version 1.5.6 (38 auf 102 Tokens pro Sekunde). Ein Teil davon kommt daher, dass eine CPU-Bremse in Windows gelöst wurde |
+| **314.857 Tokens** | am Stück gelesen, mit 512K Kontext. Alle drei versteckten Angaben gefunden |
+| **95 von 100 Punkten** | in unserem eigenen Test mit Prüflisten: zwei Spiele, zwei 3D-Szenen und ein Dienstplaner. Claude Sonnet kam auf 100, und seine Szenen sehen noch besser aus. Ein Lauf je Aufgabe |
+| **0** | Gespräche gehen an einen KI-Anbieter, außer du wählst selbst ein Cloud-Modell |
+
+## Was es ist
 
 Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, surft im eingebauten Browser, bedient Maus und Tastatur und sieht sich Bilder an. Das Sprachmodell rechnet dabei auf deiner eigenen Grafikkarte. Du brauchst kein Konto und keinen KI-Anbieter. Wenn du willst, nimmst du auch andere Modelle, lokal oder aus der Cloud. Die App spricht Deutsch und Englisch und fragt beim ersten Start danach.
 
@@ -17,19 +52,29 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, sur
 | Bereich | Das geht |
 |---|---|
 | **Dateien und Befehle** | Projekte lesen, ändern und testen. Von geänderten Dateien legt er vorher eine Sicherung an |
+| **Ultracode** | Ein Schalter für große, schwere Aufgaben: Er denkt in mehreren Runden nach, geht dann deinen Auftrag Punkt für Punkt am fertigen Ergebnis durch und bessert nach, in bis zu drei Runden. Dauert deutlich länger |
+| **Fachwissen dabei** | Mitgelieferte Anleitungen für 3D-Szenen und Webseiten, die das Modell bei Bedarf selbst lädt |
+| **Baut Bilder nach** | Gib ihm ein Foto oder einen Screenshot, und er baut es in HTML, Three.js oder Blender nach. Er misst Lage, Größe und Farbe jedes Gegenstands, berechnet daraus die Kamera und vergleicht sein Ergebnis in Zahlen mit dem Original. Heraus kommt eine selbst gebaute Szene, kein Foto |
+| **Macht Videos** | Werbung, Erklärvideos, Trailer und Hochkant-Clips als fertiges MP4 mit Musik. Er baut die Szenen selbst, nimmt sie Bild für Bild auf, sieht sich das Ergebnis an und bessert nach. Ein Video von 20 bis 30 Sekunden dauerte auf einem Laptop mit RTX 5060 etwa 15 bis 25 Minuten |
+| **Animierte Blender-Clips** | Kurzfilme mit Figuren, die laufen, schauen, greifen und springen, mit Kamerafahrt, Licht und fertigem MP4. Dafür muss [Blender](https://www.blender.org) installiert sein. Während Blender rendert, entlädt sich das Modell |
 | **Eingebauter Browser** | Ein Browser rechts neben dem Chat (Strg+B). Dort öffnet, liest, klickt und füllt das Modell Seiten. Anmeldungen bleiben, in einem eigenen Profil |
 | **Dein eigener Browser** | Edge, Chrome, Brave, Opera, Vivaldi und Firefox über die mitgelieferte [Erweiterung](#die-browser-erweiterung), für Seiten mit deinen eigenen Anmeldungen |
 | **PC-Steuerung** | Bildschirmfotos, Maus und Tastatur für jedes Programm, etwa Paint, WhatsApp oder die Windows-Einstellungen. [Esc beendet es](#pc-steuerung) |
 | **Modell entladen** | Für Blender, Spiele oder andere schwere Programme entlädt sich das Modell aus Grafikkarte und RAM, lässt die Aufgabe laufen und lädt sich danach wieder |
-| **Modelle** | Ab Werk Qwen4 auf deiner Grafikkarte. Dazu Ollama, LM Studio, llama.cpp, ein eigener Server, oder OpenAI, Anthropic und OpenRouter mit eigenem Schlüssel |
-| **Kontextfenster** | Regler von 8K bis 1 Million Tokens, soweit das Modell es kann. Klick auf die Zahl, um sie selbst einzutippen |
+| **Für diesen PC optimieren** | Ein Knopf probiert verschiedene Engine-Einstellungen aus, misst das Tempo und behält die schnellste. Dauert 5 bis 12 Minuten |
+| **Prüfen und reparieren** | Prüft App-Dateien, Einstellungen, Gespräche, Updates, Dienste, Engine und Modell-Server. Läuft nach jedem Start von selbst und behebt Harmloses gleich, oder von Hand mit `/reparieren` |
+| **Modelle** | Ab Werk Arnold Fast, Standard oder Quality auf deiner Grafikkarte, alle auf Basis von Qwen4-35B-A3B. Dazu Ollama, LM Studio, llama.cpp, ein eigener Server, oder OpenAI, Anthropic und OpenRouter mit eigenem Schlüssel |
+| **Findet, was du schon hast** | Beim ersten Start sucht er auf deinem PC nach Modellen in Ollama, LM Studio, llama.cpp, Jan, KoboldCpp und vLLM und bietet sie an. Er fragt nur Adressen auf diesem PC und ändert nichts |
+| **Kontextfenster** | Regler von 8K bis 1 Million Tokens, soweit das Modell es kann. Klick auf die Zahl, um sie selbst einzutippen. Mit weniger als 40 GB RAM startet das lokale Modell für mehr Tempo mit 128K und wächst in Stufen, sobald ein Gespräch mehr braucht. Nach einigen ruhigen Minuten geht es von selbst auf die schnelle kleine Größe zurück. Ein langes Gespräch belegt RAM: rund 2,6 GB bei 256K, 5,2 GB bei 512K und 10,3 GB bei 1 Million. Getestet mit 24 GB RAM und 8 GB Grafikspeicher: 512K läuft, 1 Million passt nicht, dann lädt die App von selbst mit 512K |
 | **Anhänge** | Bilder, PDF, Word, Excel, PowerPoint, Text und E-Mails aus deinem Postfach (nur lesend) |
 | **Skills** | Fertige Anleitungen von skills.sh und GitHub. Er sucht und installiert sie auf Wunsch selbst |
 | **Plugins** | Dienste und Programme über den offenen Standard MCP |
 | **Anweisungen** | Eigene Regeln in `Acode.md`, für alles oder je Projekt. `AGENTS.md` liest er mit |
 | **Websuche** | Exa ohne Anmeldung, oder Brave, Tavily, Google und SearXNG mit eigenem Zugang |
-| **Denkstufen** | Low bis Max, dazu Ultracode für große Aufgaben. Bei **Auto** wählt Qwen die Stufe für jede Nachricht selbst (etwa 1 s) und geht nach drei fehlgeschlagenen Schritten hintereinander eine Stufe höher, bis Max |
+| **Denkstufen** | Low bis Max. Bei **Auto**, dem Standard, wählt Qwen die Stufe für jede Nachricht selbst (etwa 1 s) und geht nach drei fehlgeschlagenen Schritten hintereinander eine Stufe höher, bis Max |
 | **Erweiterte Einstellungen** | Engine, Modellfassung, VRAM-Reserve, KV-Cache, Bildleser und mehr, für alle, die gern schrauben |
+
+![Die Denkstufen von Aus bis Max, darunter der Schalter für Ultracode](images/ultracode.png)
 
 ![Die Einstellungen mit zwei verbundenen Plugins](images/plugins.png)
 
@@ -45,7 +90,7 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, sur
 > [!WARNING]
 > **In Onlydel kann der Agent fast alles auf deinem PC tun, ohne zu fragen:** Dateien überschreiben, einzeln löschen, Programme ausführen und Daten ins Internet schicken. Als letzte Sicherung hält ihn das Löschen mehrerer Dinge an. Diese Prüfung erkennt nicht jeden Weg. Sichere wichtige Dateien, bevor du die Stufe einschaltest.
 
-Nachfragen kommen in jeder Stufe auch beim Kaufen, Senden und Löschen auf Webseiten, bei Dateien mit Zugangsdaten und vor dem Installieren von Skills und Plugins. Bevor er Maus und Tastatur übernimmt, fragt er einmal pro Gespräch (nicht in Onlydel).
+Nachfragen kommen in jeder Stufe auch beim Kaufen, Senden und Löschen auf Webseiten (Ausnahme: in Onlydel nicht auf Seiten, die auf deinem eigenen PC laufen, damit er selbst gebaute Formulare testen kann), bei Dateien mit Zugangsdaten und vor dem Installieren von Skills und Plugins. Bevor er Maus und Tastatur übernimmt, fragt er einmal pro Gespräch (nicht in Onlydel).
 
 ## Was du brauchst
 
@@ -57,15 +102,17 @@ Nachfragen kommen in jeder Stufe auch beim Kaufen, Senden und Löschen auf Webse
 | **Platz** | 52 bis 64 GB frei, je nach Modell | |
 | **Download** | 36 bis 44 GB, einmalig | |
 
-Die App erkennt deine Hardware und schlägt die passende Fassung von Qwen4-35B-A3B vor:
+Die App erkennt deine Hardware und schlägt eins von drei Modellen vor. Alle drei sind Qwen4-35B-A3B, nur verschieden stark verkleinert:
 
-| Zum Beispiel | Fassung | Größe |
-|---|---|---|
-| RTX 5060 mit 24 GB RAM | IQ2_S | 13,4 GB |
-| RTX 4070, RTX 5080, RX 9070 (XT) mit 32 GB RAM | Q3_K_XXS | 14,5 GB |
-| RTX 4090 mit 64 GB RAM, RX 7900 XTX mit 32 GB RAM | Q4_K_S | 20,9 GB |
+| Modell | Fassung | Größe | Grafikkarte | Zum Beispiel |
+|---|---|---|---|---|
+| **Arnold Fast** | IQ2_S | 13,4 GB | 8 bis 12 GB | RTX 5060, RTX 4070 |
+| **Arnold Standard** | Q3_K_XXS | 14,5 GB | ab 16 GB | RTX 5080, RX 9070 (XT) |
+| **Arnold Quality** | Q4_K_S | 20,9 GB | ab 24 GB | RTX 4090, RX 7900 XTX |
 
-**Tempo auf der RTX 5060 Laptop (8 GB, 24 GB RAM, viel RAM frei):** Code 106 bis 110 Tokens pro Sekunde, deutscher Text 64 bis 77. Ist der RAM mit anderen Programmen voll, wird es deutlich langsamer.
+Zwei weitere Fassungen stehen unter „Erweitert“. Vom Entwickler getestet ist bisher nur Arnold Fast.
+
+**Tempo auf der RTX 5060 Laptop (8 GB, 24 GB RAM, 128K Kontext, optimiert):** Code etwa 105 bis 135 Tokens pro Sekunde, deutscher Text 90 bis 105. Ist der RAM mit anderen Programmen voll, wird es deutlich langsamer. Bremst Windows deine CPU, zeigt die App das an und bietet an, die Bremse zu lösen.
 
 **AMD:** Download und Installation der Engine sind geprüft, der Betrieb auf einer Radeon noch nicht. Rückmeldungen sind willkommen.
 
@@ -74,8 +121,15 @@ Die App erkennt deine Hardware und schlägt die passende Fassung von Qwen4-35B-A
 1. [Setup herunterladen](https://github.com/Arnolddevcode/arnolds-harness/releases/latest/download/Arnolds-Harness-Setup.exe) und öffnen. Windows warnt, weil das Programm nicht mit einem gekauften Zertifikat signiert ist: „Weitere Informationen“, dann „Trotzdem ausführen“.
 2. Wähle deine Sprache. Danach schlägt die App ein Modell vor, ein Klick lädt alles.
 3. Während des Downloads bietet sie an, deinen eigenen Browser zu verbinden. Das kannst du überspringen: Der eingebaute Browser geht sofort.
+4. Ist das Modell geladen, starte einmal **Einstellungen > Modell > Für diesen PC optimieren**. Die beste Zahl an CPU-Kernen ist auf jedem PC anders.
 
 Updates kommen von allein. Sie sind unterschrieben und werden vor dem Einspielen geprüft.
+
+### Wenn etwas nicht geht
+
+**Einstellungen > Reparatur** zeigt, was nicht stimmt, und behebt es auf Wunsch. **Bericht kopieren** gibt dir einen Text ohne deinen Namen, den du in ein Issue einfügen kannst.
+
+Virenscanner wie Bitdefender entfernen manchmal Teile der App, weil das Setup kein gekauftes Zertifikat hat. Die App sagt dir dann, um welche Ordner es geht. An deinem Virenscanner ändert sie nie etwas: Stell die Dateien dort selbst aus der Quarantäne wieder her und lege für diese Ordner eine Ausnahme an. Findet Version 1.5.6 oder älter keine Updates mehr? Dann lade einmal das [neueste Setup](https://github.com/Arnolddevcode/arnolds-harness/releases/latest) und installiere es über die alte Version. Gespräche, Einstellungen und das Modell bleiben erhalten.
 
 ## PC-Steuerung
 

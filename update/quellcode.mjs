@@ -19,4 +19,4 @@ for (const f of alle(Q)) { if (/(token\.txt|creds\.json|tresor\.json|\.env|\.pem
 if (treffer.length) { console.log(treffer.join('\n')); halt('Das sieht privat aus. Nichts hochgeladen.'); }
 git('add', '-A'); console.log(git('status', '--short') || 'Nichts geaendert.'); if (!r.includes('--hochladen') || !git('status', '--short')) process.exit(0);
 const ich = JSON.parse(spawnSync(gh, ['api', 'user'], { env, encoding: 'utf8' }).stdout), wer = ['-c', `user.name=${ich.name || ich.login}`, '-c', `user.email=${ich.id}+${ich.login}@users.noreply.github.com`];
-git(...wer, 'commit', '-m', text + '\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'); git('push', 'origin', 'HEAD'); console.log('Hochgeladen: ' + git('log', '-1', '--format=%h %an <%ae> %s'));
+git(...wer, 'commit', '-m', text + '\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>'); git('push', 'origin', 'HEAD'); console.log('Hochgeladen: ' + git('log', '-1', '--format=%h %an <%ae> %s'));

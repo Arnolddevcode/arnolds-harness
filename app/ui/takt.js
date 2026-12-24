@@ -14,7 +14,7 @@ export class Takt {
   zeichen(n) { this.liest = false; this.z += n; }
   genau(tps) { this.liest = false; this.text.textContent = `${Math.round(tps)} tok/s`; this.glatt = 0; }
   schlag() {
-    const tps = this.z / 3.4 / (SCHRITT / 1000); this.z = 0;
+    let tps = this.z / 3.4 / (SCHRITT / 1000); this.z = 0; if (tps > 900) tps = this.glatt;      // ein ganzer Block auf einmal (Werkzeugaufruf) sagt nichts ueber das Tempo
     this.glatt = this.glatt ? this.glatt * 0.8 + tps * 0.2 : tps;
     if (this.s === 'ruhe' && !tps && !this.werte.some(w => w.h)) return;
     if (tps && this.glatt > 1) this.text.textContent = `${Math.round(this.glatt)} tok/s`;

@@ -231,7 +231,7 @@ export async function ausfuehren(chat, a, signal) {
   if (art === 'bildschirme') { const l = await bildschirme(); return { text: l.map(b => `${b.nr}: ${b.w}x${b.h}${b.haupt ? tx(' (Hauptbildschirm)') : ''}`).join('\n') }; }
   if (!STEUERT.has(art)) throw new Error(tx`Unbekannte Aktion: ${art}`);
   let liste = art === 'schritte' ? (Array.isArray(a.schritte) ? a.schritte : []) : [a];
-  const fotoAmEnde = liste.some(s => s?.aktion === 'bild'); liste = liste.filter(s => s?.aktion !== 'bild');   // "bild" in der Kette = Foto am Ende
+  const fotoAmEnde = liste.some(s => s?.aktion === 'bild'); const lupe = liste.findLast(s => s?.aktion === 'zoom'); liste = liste.filter(s => s?.aktion !== 'bild' && s?.aktion !== 'zoom');   // "bild" oder "zoom" in der Kette = Foto am Ende
   if (!liste.length) throw new Error(tx('schritte ist leer.'));
   if (liste.length > 30) throw new Error(tx('Höchstens 30 Schritte auf einmal.'));
   const erledigt = [];
@@ -246,6 +246,6 @@ export async function ausfuehren(chat, a, signal) {
     if (liste.length > 1) await new Promise(r => setTimeout(r, 150));
   }
   let text = erledigt.join('; ') + '.';
-  if (a.bild || fotoAmEnde || art === 'schritte' && a.bild !== false) { await new Promise(r => setTimeout(r, 500)); const f = await foto(chat, {}); return { text: text + '\n' + f.text + await namenKurz(chat), bild: f.datei }; }   // klein gemessen: mehr Zoom-Zuege, kein Gewinn
+  if (a.bild || fotoAmEnde || lupe || art === 'schritte' && a.bild !== false) { await new Promise(r => setTimeout(r, 500)); const f = await foto(chat, lupe ? { bereich: lupe.bereich } : {}); return { text: text + '\n' + f.text + await namenKurz(chat), bild: f.datei }; }   // klein gemessen: mehr Zoom-Zuege, kein Gewinn
   return { text: text + tx(' Mit aktion bild siehst du das Ergebnis.') };
 }

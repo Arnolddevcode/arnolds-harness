@@ -26,6 +26,17 @@ export const MODELLE = [
   { id: 'GSQ-RCO-IQ2_S', gb: 13.4, laden: 36, platz: 52, karte: 8, treffer: null }
 ];
 
+// Neue Nutzer waehlen zwischen drei Modellen (Nutzerwunsch 22.12.2026). Alle drei sind dasselbe Qwen4-35B-A3B, nur verschieden stark gekuerzt.
+// Die uebrigen Fassungen bleiben unter "Erweitert": wer eine davon benutzt, behaelt sie.
+export const ARNOLD = [
+  { stufe: 'fast', name: 'Arnold Fast', id: 'GSQ-RCO-IQ2_S', ab: 0 },
+  { stufe: 'standard', name: 'Arnold Standard', id: 'GSQ-RCO-Q3_K_XXS', ab: 14.4 },
+  { stufe: 'quality', name: 'Arnold Quality', id: 'GSQ-RCO-Q4_K_S', ab: 22 }
+];
+export const GRUND = 'Qwen4-35B-A3B';
+const quant = id => String(id || '').replace('GSQ-RCO-', '');
+// { name: 'Arnold Fast', echt: 'Qwen4-35B-A3B, IQ2_S' }; andere Fassungen heissen wie das Grundmodell
+export const modellName = id => ({ name: ARNOLD.find(a => a.id === id)?.name || GRUND, echt: id ? `${GRUND}, ${quant(id)}` : GRUND });
 const ruf = (exe, args, o = {}) => new Promise(res => execFile(exe, args, { windowsHide: true, maxBuffer: 4e6, timeout: 30000, ...o }, (e, out) => res(e ? '' : out)));
 
 // ---------- Hardware ----------
@@ -55,9 +66,9 @@ export function geht(k) {
 export function modelle(hw) {
   const vram = hw.karte?.geht ? hw.karte.vram : 0, platz = vram * 0.85 + Math.max(0, hw.ram - 12);
   const l = MODELLE.map(m => ({ ...m, passt: vram > 0 && m.gb + 4.5 <= platz, ganz: vram + 0.6 >= m.karte }));
-  // Empfohlen: das groesste, das ganz auf die Karte passt, sonst eins der beiden kleinen, je nach RAM
-  const e = vram >= 14.4 ? l.find(m => m.ganz && m.passt) : l.find(m => m.passt && (m.id === 'GSQ-RCO-IQ2_S' || (m.id === 'GSQ-RCO-Q3_K_XXS' && hw.ram > 30)));
-  return l.map(m => ({ ...m, empfohlen: m === (e || null) }));
+  // Empfohlen: das groesste der drei, fuer das die Karte gemacht ist und das in Karte und RAM passt
+  const e = ARNOLD.filter(a => vram >= a.ab).map(a => l.find(m => m.id === a.id)).filter(m => m.passt).at(-1);
+  return l.map(m => ({ ...m, ...modellName(m.id), stufe: ARNOLD.find(a => a.id === m.id)?.stufe || null, empfohlen: m === (e || null) }));
 }
 
 // ---------- Ordner ----------
@@ -107,19 +118,38 @@ export async function engineUmziehen(o) {
   if (!fs.lstatSync(alt, { throwIfNoEntry: false })) { fs.mkdirSync(path.dirname(alt), { recursive: true }); fs.symlinkSync(neu, alt, 'junction'); }
 }
 
-function umgebung(o) {
+// Strata holt sich sonst bei jedem Start still die neueste Engine. Wir bleiben bei der, die zum App-Update getestet wurde: Ist mindestens
+// ENGINE_AB da, zeigt die Update-Quelle auf einen leeren Ordner. Dieselbe Quelle liefert aber auch Modelle und Drafter: Darum gilt das nur, wenn genau
+// diese Zusammenstellung hier schon einmal lief (einst.engineLief), nie beim Einrichten.
+export const ENGINE_AB = '0.1.89';
+const zahl = v => String(v).split('.').reduce((n, x) => n * 1000 + Number(x), 0);
+export function engineVersion(namen) { return namen.map(n => /^(\d+\.\d+\.\d+)-/.exec(n)?.[1]).filter(Boolean).sort((a, b) => zahl(b) - zahl(a))[0] || null; }
+const engineWurzel = o => path.join(o.marke === 'amd' ? engineOrdner(o.ordner) : path.join(o.lokal, 'Strata', 'components'), 'shapes', 'q4_lite', 'engine');
+// Was der neuesten Engine laut ihrer eigenen Liste fehlt. Virenscanner loeschen gern nur strata.exe: Der Ordner bleibt stehen, Strata haelt die Engine
+// fuer vorhanden und laedt sie nicht nach. Gibt { ordner, version, fehlt: [Dateien] } zurueck
+export function engineTeile(wurzel = ort() && engineWurzel(ort())) {
+  let n = []; try { n = fs.readdirSync(wurzel); } catch {} const v = engineVersion(n); if (!v) return { ordner: null, version: null, fehlt: [] };
+  const l = n.filter(x => x.startsWith(v + '-')).map(x => { const d = path.join(wurzel, x); let f; try { f = JSON.parse(fs.readFileSync(path.join(d, 'engine-component.json'), 'utf8')).files; } catch {} return { ordner: d, version: v, fehlt: !Array.isArray(f) ? ['engine-component.json'] : f.filter(y => { try { return fs.statSync(path.join(d, y.path)).size !== y.bytes; } catch { return true; } }).map(y => y.path) }; });
+  return l.find(x => !x.fehlt.length) || l[0];
+}
+function engineFest(o) { const t = engineTeile(engineWurzel(o)); return !!t.version && !t.fehlt.length && zahl(t.version) >= zahl(ENGINE_AB); }
+// So viel RAM bleibt neben dem Modell frei. Mit 1 GB laeuft 128K gut; bei 256K fehlte am 22.12.2026 danach der Platz fuer die Lesepuffer der
+// Engine ("host buffers or events for a chunk"), sie brach beim Laden ab. mehr: zweiter Versuch nach einem Fehlstart
+export const freihalten = (ctx, mehr = 0) => (kZahl(ctx) > kZahl(KLEIN) ? 2 : 1) + mehr;
+function umgebung(o, fest, frei = 1) {
   const e = { ...process.env, LOCALAPPDATA: o.lokal, APPDATA: o.roaming, STRATA_HOME: o.home, PYTHONUTF8: '1', PYTHONNOUSERSITE: '1', STRATA_NO_PROMPT: '1' };
   for (const k of ['PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'ELECTRON_RUN_AS_NODE']) delete e[k];
   // Ab Werk haelt Strata so viel RAM frei, dass bei 24 GB das halbe Modell staendig von der SSD kommt (gemessen 15-35 statt 70-110 tok/s)
   if (o.marke === 'amd') e.STRATA_COMPONENTS_DIR = engineOrdner(o.ordner);
-  if (os.totalmem() < 28 * 2 ** 30) e.STRATA_RESIDENT_HEADROOM_GIB = '1';
+  if (os.totalmem() < 28 * 2 ** 30) e.STRATA_RESIDENT_HEADROOM_GIB = String(frei);
+  if (fest && engineFest(o)) e.STRATA_UPDATE_FEED = path.join(TMP, 'keine-engine-updates');
   return e;
 }
 // Strata meldet den Download nur dann laufend, wenn es sich in einem Fenster glaubt (sonst in 10-%-Schritten)
 const LIVE = "import os,sys,runpy\nf=sys.argv[1]\nsys.argv=sys.argv[1:]\nsys.path[0]=os.path.dirname(f)\nif 'launch' in sys.argv and '--stop' not in sys.argv: sys.stdout.isatty=lambda:True\n" + (GEPACKT ? '' : process.env.QWEN_PY_TEST || '') + "\nrunpy.run_path(f,run_name='__main__')";
-function strata(o, args) {
+function strata(o, args, fest = false, frei = 1) {
   for (const d of [o.lokal, o.roaming, o.home, o.daten]) fs.mkdirSync(d, { recursive: true });
-  return spawn(path.join(o.control, 'python', 'python.exe'), ['-c', LIVE, path.join(o.control, 'strata.py'), ...args], { cwd: o.control, env: umgebung(o), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  return spawn(path.join(o.control, 'python', 'python.exe'), ['-c', LIVE, path.join(o.control, 'strata.py'), ...args], { cwd: o.control, env: umgebung(o, fest, frei), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 // Stratas Meldungen auf Deutsch
@@ -165,18 +195,79 @@ export async function einrichten({ ordner, modell, marke, ctx, karte }) {
 
 // ---------- Starten und Stoppen ----------
 const gesund = async () => { try { const r = await fetch(QWEN + '/health', { signal: AbortSignal.timeout(2000) }); return r.ok ? await r.json() : null; } catch { return null; } };
+// Die Engine merkt sich, welche Experten dieser Nutzer wirklich braucht, und beginnt beim naechsten Laden mit ihnen auf der Karte (Strata:
+// expert_profile_save, ab Werk aus). Gemessen am 22.12.2026 im Wechsel, je zwei Starts: kein
+// Unterschied (102 mit, 103 tok/s ohne), weil die Engine sich ohnehin waehrend der Arbeit anpasst. Darum aus. Die Datei enthaelt nur eine Rangliste und bleibt auf dem PC.
+const gelernt = o => path.join(o.lokal, 'Strata', `experten-gelernt-${o.modell.toLowerCase()}.bin`);
+function lernenSetzen(o) {
+  const f = installDatei(o), j = fs.existsSync(f) && lesenJson(f, null); if (!j) return;
+  const soll = erweitert().lernen ? gelernt(o) : undefined; if (j.expert_profile_save === soll) return;
+  if (soll) Object.assign(j, { expert_profile_save: soll, expert_profile_save_every: 5 }); else { delete j.expert_profile_save; delete j.expert_profile_save_every; }
+  schreibenJson(f, j);
+}
+export function gelerntesLoeschen() { const o = ort(); if (o) fs.rmSync(gelernt(o), { force: true }); }
+const BILD_PAUSE = 180;                                       // Sekunden ohne Bild, dann gibt der Bildleser seinen RAM frei
 function bildAufloesung(o) {                                  // Strata-Standard 300 Bild-Tokens ist zu grob fuer Text in Bildschirmfotos
   const e = erweitert(), f = installDatei(o), j = fs.existsSync(f) && lesenJson(f, null), gpu = e.bild === 'gpu';
-  if (j?.vision && (j.vision.max_tokens !== e.bildTokens || !!j.vision.gpu !== gpu)) { j.vision.max_tokens = e.bildTokens; j.vision.gpu = gpu; schreibenJson(f, j); }
+  if (!j?.vision || e.bild === 'off') return false;
+  // Der Bildleser auf der CPU belegt 1 GB RAM. Mit "elastic" startet Strata ihn beim ersten Bild und beendet ihn nach einer Pause; der Platz
+  // geht so lange an das Modell (gemessen 22.12.2026: 256K 57 -> 74 tok/s ohne staendigen Bildleser). Fehlt der Abschnitt (erste Einrichtung,
+  // oder Bilder waren aus), legt nur Strata ihn an, mit 300 Bild-Tokens und staendigem Bildleser. Ein eigener halber Abschnitt bricht den Start ab
+  // (KeyError 'exe'). starten() traegt unsere Werte darum nach dem Start ein und laedt dieses eine Mal neu.
+  const v = j.vision, soll = { max_tokens: e.bildTokens, gpu, elastic: !gpu && e.bildBedarf, elastic_idle_s: BILD_PAUSE };
+  if (Object.keys(soll).some(k => v[k] !== soll[k])) { Object.assign(v, soll); schreibenJson(f, j); return true; }
+  return false;
+}
+
+// ---------- Adapter ----------
+// Von uns trainierte Attention-Teile fuer Arnold Fast (23.12.2026). Strata liest sie aus einer eigenen Datei, die 13 GB grosse Modelldatei bleibt unveraendert.
+// Strata merkt sich den Pfad an drei Stellen (args, args_written, user_args) in der Install-Datei UND in einer Datei je Kontextgroesse. Darum hier immer alle setzen,
+// sonst laesst sich der Adapter nicht mehr abschalten (gemessen: "aus" lud weiter den Adapter).
+const DICHT = '--native-dense-gguf', ADAPTER_FUER = 'GSQ-RCO-IQ2_S';
+export const adapterDatei = o => path.join(o.daten, 'models', 'qwen4-35b-a3b', 'arnold-adapter.gguf');
+export function mitAdapter(d, datei) {
+  const ohne = l => { const r = []; for (let i = 0; i < (l || []).length; i++) { if (l[i] === DICHT) { i++; continue; } r.push(l[i]); } return r; };
+  const n = d?.args?.indexOf('--native') ?? -1; if (n < 0) return d; const modell = d.args[n + 1], neu = { ...d };
+  for (const k of ['args', 'args_written']) if (d[k]) { const l = ohne(d[k]), j = l.indexOf('--native') + 2; neu[k] = [...l.slice(0, j), DICHT, modell, ...l.slice(j)]; }
+  const u = [...ohne(d.user_args), ...(datei ? [DICHT, datei] : [])]; if (u.length) neu.user_args = u; else delete neu.user_args; return neu;
+}
+export function adapterSetzen(o) {
+  const datei = o.modell === ADAPTER_FUER && einst.adapter !== false && fs.existsSync(adapterDatei(o)) ? adapterDatei(o) : null, dir = path.join(o.lokal, 'Strata', 'launch'); let l = [installDatei(o)];
+  try { l.push(...fs.readdirSync(dir).filter(f => f.endsWith('.json') && !/\.(choices|tune)\.json$/.test(f)).map(f => path.join(dir, f))); } catch {}
+  for (const f of l) { const j = fs.existsSync(f) && lesenJson(f, null); if (!j?.args?.includes(DICHT)) continue; const n = mitAdapter(j, datei); if (JSON.stringify(n) !== JSON.stringify(j)) schreibenJson(f, n); }
+  return !!datei;
 }
 
 // ---------- Erweiterte Einstellungen (fuer Leute, die wissen, was sie tun) ----------
+// kerne: 0 = Strata entscheidet (ein Arbeiter je echtem Kern, nie der zweite Thread). Auf dem Core Ultra 7 255H nimmt es 10; gemessen am
+// 22.12.2026 waren 7 schneller, weil am Ende jeder Schicht alle auf den langsamsten Kern warten.
 // Gemessen auf diesem PC: VRAM-Reserve 256 statt Strata-Standard 640 brachte +45 % Tempo; DFlash2 als Drafter. Anderswo bleibt Stratas Wahl.
-export const KONTEXTE = ['32k', '64k', '128k', '256k'];
-// Frei waehlbar in 1K-Schritten von 8K bis 256K (mehr ist mit Qwen4 ueber Strata nicht getestet und passt nicht in 24 GB RAM)
-export const kontextOk = v => typeof v === 'string' && /^\d{1,3}k$/.test(v) && +v.slice(0, -1) >= 8 && +v.slice(0, -1) <= 256;
+export const KONTEXTE = ['32k', '64k', '128k', '256k', '512k', '1024k'];
+// Frei waehlbar in 1K-Schritten von 8K bis 1024K, so weit reicht das Modell. Der Gespraechsspeicher liegt im RAM: rund 2,6 GB bei 256K, 5,2 bei 512K,
+// 10,3 bei 1 Mio. Gemessen am 23.12.2026 mit 24 GB RAM und 8 GB VRAM: 512K laedt, 1 Mio nicht. Passt es nicht, nimmt starten() die naechste Stufe darunter
+export const kontextOk = v => typeof v === 'string' && /^\d{1,4}k$/.test(v) && +v.slice(0, -1) >= 8 && +v.slice(0, -1) <= 1024;
+// Der Kontext waechst mit: Gewaehlt sind z.B. 256K, geladen wird mit 128K. Der Gespraechsspeicher fuer 256K kostet 1,3 GB RAM mehr, die dann
+// dem Modell fehlen. Wird ein Gespraech zu lang, startet die App Qwen einmal mit dem vollen Kontext neu (agent.mjs, kontextWachsen).
+export const KLEIN = '128k';
+const kZahl = v => parseInt(v, 10) || 0;
+export const kText = v => kZahl(v) >= 1024 ? tx('1 Mio') : kZahl(v) + 'K';
+export const waechstAn = () => einst.kontextWaechst ?? os.totalmem() < 40 * 2 ** 30;
+// Gewachsen wird in Stufen, damit ein Gespraech mit 150K Tokens nicht gleich den Speicher fuer 1 Mio belegt.
+// deckel: So viel ging wirklich. Klappte eine Stufe nicht, bleibt es bis zum naechsten Laden durch den Nutzer dabei
+let deckel = null; export const wachsenSperren = v => { deckel = v === true ? KLEIN : v || null; };
+const zielK = () => Math.min(kontextOk(einst.ctx) ? kZahl(einst.ctx) : 128, deckel ? kZahl(deckel) : Infinity);
+export const waechst = () => waechstAn() && zielK() > kZahl(KLEIN);
+export const vollKontext = () => zielK() * 1024;
+export const WACHSEN_AB = 0.8;                                // so voll darf der kleine Kontext werden (Rest: Denken und Antwort)
+const STUFEN = [128, 256, 512];
+// ueber: groesser als dieser geladene Kontext muss es werden (z.B. '128k'), sonst zaehlt nur der Bedarf
+export const startKontext = (bedarf = 0, ueber = null) => { const z = zielK(); if (!waechst()) return z + 'k'; return (STUFEN.find(s => s < z && s > kZahl(ueber) && bedarf < s * 1024 * WACHSEN_AB) || z) + 'k'; };
+export const kleinereStufe = ctx => { const k = kZahl(ctx); return k > 512 ? '512k' : k > 256 ? '256k' : k > 128 ? '128k' : null; };
+let geladen = null;                                           // Kontext des laufenden Servers, z.B. '128k'
+export const kontextGeladen = tokens => { if (tokens) geladen = Math.round(tokens / 1024) + 'k'; };
+export const geladenerKontext = () => geladen;
 export const ERWEITERT = { kv: ['standard', 'int8', 'q4_0', 'k8v4', 'fp16'], bild: ['cpu', 'gpu', 'off'], drafting: ['standard', 'auto', 'mtp', 'dflash2', 'off'] };
-export const standardErweitert = () => ({ kv: 'standard', bild: 'cpu', bildTokens: 1024, drafting: EIGEN ? 'dflash2' : 'standard', vramReserve: EIGEN ? 256 : 0, zusatz: '' });
+export const standardErweitert = () => ({ kv: 'standard', bild: 'cpu', bildBedarf: true, lernen: false, bildTokens: 1024, drafting: EIGEN ? 'dflash2' : 'standard', vramReserve: EIGEN ? 256 : 0, kerne: EIGEN ? 7 : 0, zusatz: '' });
 export const erweitert = () => ({ ...standardErweitert(), ...(einst.erweitert || {}) });
 // Diese Schalter setzt die App selbst; sie aus dem Zusatzfeld zu aendern, wuerde Adresse, Zugang oder Datenordner verbiegen
 const FEST = /^--(port|access|listen|api-key|api-key-env|new-key|no-api-key|show-key|data-dir|move-data|model|model-path|family|context|stop|status|restart|open|feed|output|save-preset|delete-preset|preset|plan|engine-path|pack-path)(=|$)/;
@@ -193,8 +284,11 @@ export function zusatzTeile(text) {
 export function erweitertPruefen(w) {
   const n = {}, e = erweitert();
   for (const k of ['kv', 'bild', 'drafting']) if (w[k] !== undefined) { if (!ERWEITERT[k].includes(w[k])) throw new Error(tx`Unbekannter Wert: ${w[k]}`); n[k] = w[k]; }
+  if (w.bildBedarf !== undefined) n.bildBedarf = !!w.bildBedarf;
+  if (w.lernen !== undefined) n.lernen = !!w.lernen;
   if (w.bildTokens !== undefined) { const v = Math.round(Number(w.bildTokens)); if (!(v >= 256 && v <= 4096)) throw new Error(tx('Bild-Tokens: 256 bis 4096.')); n.bildTokens = v; }
   if (w.vramReserve !== undefined) { const v = Math.round(Number(w.vramReserve)); if (!(v === 0 || (v >= 64 && v <= 4096))) throw new Error(tx('VRAM-Reserve: 0 (Strata entscheidet) oder 64 bis 4096 MiB.')); n.vramReserve = v; }
+  if (w.kerne !== undefined) { const v = Math.round(Number(w.kerne)); if (!(v >= 0 && v <= 64)) throw new Error(tx('CPU-Kerne: 0 (Strata entscheidet) bis 64.')); n.kerne = v; }
   if (w.zusatz !== undefined) { zusatzTeile(w.zusatz); n.zusatz = String(w.zusatz).trim().slice(0, 1000); }
   return { ...e, ...n };
 }
@@ -233,6 +327,8 @@ function engineProtokoll(o) {                                  // nur das Protok
   const l = fs.readdirSync(d).filter(f => f.endsWith('.engine.log')).map(f => path.join(d, f)).filter(f => fs.statSync(f).mtimeMs >= seit - 2000).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
   return l[0] ? fs.readFileSync(l[0], 'utf8').split('engine started:').slice(1).pop() || '' : '';
 }
+// Die letzten Zeilen, wenn der Engine beim Laden der Speicher ausgeht
+export const speicherKnapp = log => /host buffers or events for a chunk|out of memory|bad_alloc|cannot allocate|not enough (RAM|memory) (for|to) (?!the expert arena)/i.test(String(log).trim().split(/\r?\n/).slice(-6).join('\n'));
 export const falscheKarte = log => /GPU \d+ \([^)]*(?:\([^)]*\)[^)]*)*\) is not an architecture this Strata engine was compiled for/.test(log);
 async function naechsteKarte(o, versuch) {
   if (!falscheKarte(engineProtokoll(o))) return false;
@@ -253,30 +349,35 @@ async function speicherHinweis(o) {
 }
 // Mit Klick-Modell laesst Qwen Grafikspeicher dafuer frei
 const reserve = e => klick.an() ? Math.max(e.vramReserve || 0, klick.RESERVE) : e.vramReserve;
-export async function starten({ tief = false, einrichten: neu = false, zusatz = [] } = {}) {
+// Bitdefender hielt start_qwen4.ps1 schon einmal fuer schaedlich. Dann laeuft das Aufraeumen nicht, und Qwen bekommt weniger RAM
+export const aufraeumStand = (code, err) => /ScriptContainedMaliciousContent|malicious|sch(ä|ae|.)dliche[nr]? Inhalt|0x800700E1/i.test(err) ? 'blockiert' : code ? 'fehler' : 'ok';
+export async function starten({ tief = false, einrichten: neu = false, zusatz = [], ctx = null, aufraeumen = true, werte = {} } = {}) {
   if (kind || abbruch || ['raeumt', 'startet', 'laedt'].includes(lage.art)) return;
   const o = ort(); if (!o) throw new Error(tx('Das Modell ist noch nicht eingerichtet.'));
   const da = await gesund(); if (da) { setze({ art: 'an', text: '' }); return; }
-  abbruch = new AbortController(); protokoll.length = 0; lage.fehlerZeile = null; seit = Date.now();
+  ctx = kontextOk(ctx) ? ctx : startKontext();
+  abbruch = new AbortController(); protokoll.length = 0; lage.fehlerZeile = null; lage.zuGross = null; seit = Date.now();
   setze({ art: neu ? 'laedt' : 'startet', text: neu ? tx('Wird vorbereitet') : tx('Wird gestartet'), prozent: null, resident: null, tps: null, gestartet: true, marke: o.marke });
   try {
     if (!o.eigen) await controlHolen(o, abbruch.signal);
-    if (o.eigen && !process.env.QWEN_OHNE_AUFRAEUMEN) {
+    if (o.eigen && aufraeumen && !process.env.QWEN_OHNE_AUFRAEUMEN) {
       // Gehoert nur zu diesem PC: Hintergrundprogramme beenden und RAM trimmen, wie beim Start ueber start_qwen4.cmd
       setze({ art: 'raeumt', text: tief ? tx('RAM wird aufgeräumt. Bestätige die Windows-Abfrage mit „Ja“.') : tx('RAM wird aufgeräumt') });
-      await new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-File', path.join(SYSTEM, 'start_qwen4.ps1'), '-NurAufraeumen', ...(tief ? [] : ['-NoTiefTrim'])], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); p.stdout.on('data', d => zeile(String(d).trim())); p.on('error', res); p.on('close', res); });
+      await new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-File', path.join(SYSTEM, 'start_qwen4.ps1'), '-NurAufraeumen', ...(tief ? [] : ['-NoTiefTrim'])], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); let err = ''; p.stdout.on('data', d => zeile(String(d).trim())); p.stderr.on('data', d => { err = (err + d).slice(-6000); });
+        const fertig = c => { lage.aufraeumen = aufraeumStand(c, err); if (lage.aufraeumen !== 'ok') zeile(tx('RAM-Aufräumen fehlgeschlagen: ') + (err.trim().split(/\r?\n/)[0] || c)); res(); }; p.on('error', e => { err = e.message; fertig(1); }); p.on('close', fertig); });
     }
-    abbruch.signal.throwIfAborted(); bildAufloesung(o);
+    abbruch.signal.throwIfAborted(); bildAufloesung(o); lernenSetzen(o); lage.adapter = adapterSetzen(o);
     setze({ art: neu ? 'laedt' : 'startet', text: tx('Das Modell wird in den Speicher geladen'), prozent: null });
     await engineUmziehen(o);
     if (o.marke === 'amd') hipSetzen(o, await hipFragen(o));
     const gpu = o.marke === 'nvidia' ? await cudaNummer(einst.strata?.karte) : null;
-    const e = erweitert();
-    const args = ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', kontextOk(einst.ctx) ? einst.ctx : '128k', '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
+    const e = { ...erweitert(), ...werte };                      // werte: Versuch von „Für diesen PC optimieren“, nicht gespeichert
+    const args = () => ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', ctx, '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
       ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(e.drafting !== 'standard' ? ['--drafting', e.drafting] : []), ...(e.kv !== 'standard' ? ['--kv', e.kv] : []),
-      ...(reserve(e) ? ['--set', `vram-reserve-mib=${reserve(e)}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
+      ...(reserve(e) ? ['--set', `vram-reserve-mib=${reserve(e)}`] : []), ...(e.kerne ? ['--set', `pool-workers=${e.kerne}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
+    let mehr = 0; const satz = [o.modell, e.drafting, e.bild].join('/'), fest = !neu && einst.engineLief === satz;
     const einmal = () => new Promise((res, rej) => {
-      kind = strata(o, args); let rest = '';
+      kind = strata(o, args(), fest, freihalten(ctx, mehr)); let rest = '';
       const lies = d => { rest += d; const l = rest.split(/\r?\n|\r/); rest = l.pop(); if (rest.length > 4000) rest = ''; l.filter(x => x.trim()).forEach(deuten); };
       kind.stdout.setEncoding('utf8').on('data', lies); kind.stderr.setEncoding('utf8').on('data', lies);
       kind.on('error', rej); kind.on('close', code => { kind = null; if (rest.trim()) deuten(rest); code === 0 ? res() : rej(new Error(lage.fehlerZeile || tx('Strata ist nicht gestartet.'))); });
@@ -284,11 +385,21 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     for (let versuch = 1; ; versuch++) {
       try { await einmal(); break; } catch (e) {
         if (abbruch.signal.aborted) throw e;
+        if (!mehr && !neu && speicherKnapp(engineProtokoll(o)) && os.totalmem() < 40 * 2 ** 30) { mehr = 2; lage.fehlerZeile = null; seit = Date.now(); setze({ text: tx('Der RAM war zu knapp, zweiter Versuch mit mehr Reserve'), prozent: null }); continue; }
+        // Mehr als 256K gewaehlt und der Speicher reicht nicht: eine Stufe kleiner, statt mit einem Fehler aufzugeben
+        if (kZahl(ctx) > 256 && /smaller --max-context|no VRAM is left|not enough (RAM|memory)|out of memory|bad_alloc|cannot allocate/i.test(e.message + '\n' + protokoll.slice(-30).join('\n'))) { const war = ctx; ctx = kleinereStufe(ctx); deckel = ctx; lage.zuGross = { gewollt: war, statt: ctx }; mehr = 0; lage.fehlerZeile = null; seit = Date.now(); setze({ text: tx`${kText(war)} Kontext passen nicht in den Speicher, jetzt mit ${kText(ctx)}`, prozent: null }); continue; }
         if (o.marke === 'amd' && await naechsteKarte(o, versuch)) { lage.fehlerZeile = null; seit = Date.now(); setze({ text: tx('Die andere Grafikkarte wird versucht'), prozent: null }); continue; }
         e.message += await speicherHinweis(o); throw e;
       }
     }
     if (!(await warten(60000))) throw new Error(lage.fehlerZeile || tx('Der Server antwortet nicht.'));
+    if (bildAufloesung(o)) {
+      setze({ text: tx('Die Bilderkennung wird eingestellt, dafür lädt das Modell noch einmal'), prozent: null });
+      await anhalten(o); abbruch.signal.throwIfAborted(); await einmal();
+      if (!(await warten(60000))) throw new Error(lage.fehlerZeile || tx('Der Server antwortet nicht.'));
+    }
+    kontextGeladen((await gesund())?.max_context);
+    if (einst.engineLief !== satz) { einst.engineLief = satz; einstSpeichern(); }
     if (!o.eigen) { einst.strata.fertig = true; einstSpeichern(); }
     setze({ art: 'an', text: '', prozent: null }); logLesen(true); brueckeStarten(o);
   } catch (e) {
@@ -298,12 +409,23 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
 }
 async function warten(ms) { const e = Date.now() + ms; do { if (await gesund()) return true; await new Promise(r => setTimeout(r, 1000)); } while (Date.now() < e); return false; }
 function baumBeenden(pid) { return ruf(path.join(SYS32, 'taskkill.exe'), ['/PID', String(pid), '/T', '/F']); }
+const anhalten = o => new Promise(res => { const p = strata(o, ['launch', '--stop']), t = setTimeout(() => p.kill(), 60000); p.stdout.on('data', d => zeile(String(d).trim())); p.on('error', res); p.on('close', () => { clearTimeout(t); res(); }); });
+// Was die Engine beim letzten Start meldete: Zahl der CPU-Arbeiter, und ob das ganze Modell auf der Karte liegt
+export function startLesen(text) {
+  const l = r => Number([...text.matchAll(r)].at(-1)?.[1] || 0), slots = l(/expert cache (\d+) slots/g), alle = l(/(\d+) ranked pairs/g);
+  return { arbeiter: l(/strata generate: (\d+) expert-pool workers/g), ganzAufKarte: alle > 0 && slots >= alle };
+}
+// ---------- Fuer die Reparatur ----------
+export const serverPort = Number(PORT), serverGesund = () => gesund();
+export function modellDateien() { const o = ort(), l = [], geh = (d, t = 0) => { let e; try { e = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of e) { const p = path.join(d, x.name); if (x.isDirectory() && t < 4) geh(p, t + 1); else if (/\.(gguf|strata)$/i.test(x.name)) l.push({ p, g: fs.statSync(p).size }); } }; if (o) geh(path.join(o.daten, 'models')); return l; }
+export async function engineNeu() { const o = ort(); if (!o || o.eigen) throw new Error(tx('Auf diesem PC wird die Engine von Hand gepflegt.')); const t = engineTeile(); await stoppen().catch(() => {}); if (t.fehlt.length) fs.rmSync(t.ordner, { recursive: true, force: true }); if (!t.fehlt.length || !fs.existsSync(path.join(o.control, 'strata.py')) || !python()) fs.rmSync(o.control, { recursive: true, force: true }); delete einst.engineLief; einstSpeichern(); starten().catch(() => {}); return tx('Die Engine wird neu geladen, danach startet das Modell.'); }
+export const startInfo = () => { const o = ort(); return startLesen(o ? engineProtokoll(o) : ''); };
 export async function stoppen() {
   if (abbruch) { abbruch.abort(); if (kind) await baumBeenden(kind.pid); }
   bruecke?.kill(); bruecke = null;
   const o = ort(); if (!o || !fs.existsSync(path.join(o.control, 'strata.py'))) return;
   setze({ art: 'stoppt', text: tx('Wird beendet') });
-  await new Promise(res => { const p = strata(o, ['launch', '--stop']), t = setTimeout(() => p.kill(), 60000); p.stdout.on('data', d => zeile(String(d).trim())); p.on('error', res); p.on('close', () => { clearTimeout(t); res(); }); });
+  await anhalten(o);
   // Wurde er ueber start_qwen4.cmd mit der alten Engine gestartet, kennt der Aufruf oben ihn nicht
   if (o.eigen && await gesund()) await ruf('powershell.exe', ['-NoProfile', '-File', path.join(SYSTEM, 'stop_qwen4.ps1')], { timeout: 60000 });
   setze({ art: 'aus', text: '', resident: null, tps: null, gestartet: false });
@@ -319,12 +441,12 @@ function brueckeStarten(o) {                                  // WhatsApp gibt e
 let logDatei = null, logPos = 0;
 export function logLesen(vonVorn) {
   const o = ort(); if (!o) return;
-  const f = path.join(o.lokal, 'Strata', 'launch', `${o.modell.toLowerCase()}-${einst.ctx}.engine.log`);
+  const f = path.join(o.lokal, 'Strata', 'launch', `${o.modell.toLowerCase()}-${geladen || startKontext()}.engine.log`);
   if (f !== logDatei || vonVorn) { logDatei = f; logPos = 0; }
   let gr; try { gr = fs.statSync(f).size; } catch { return; }
   if (gr === logPos) return; if (gr < logPos) logPos = 0;
   const von = Math.max(logPos, gr - 400000), b = Buffer.alloc(gr - von), h = fs.openSync(f, 'r'); fs.readSync(h, b, 0, b.length, von); fs.closeSync(h); logPos = gr;
   let t = b.toString('utf8'); const i = t.lastIndexOf('engine started'), neu = {}; if (i > 0) t = t.slice(i);      // nur der laufende Server zaehlt
   const r = [...t.matchAll(/resident RAM(?: mode)?: ([\d.]+) GiB of experts in RAM/g)].at(-1), s = [...t.matchAll(/(\d+) generated in (\d+) ms \(([\d.]+) tok\/s\)/g)].filter(m => m[1] > 20).at(-1);
-  if (r) neu.resident = Number(r[1]); if (s) neu.tps = Number(s[3]); if (r || s) setze(neu);
+  if (r) neu.resident = Number(r[1]); if (s) { neu.tps = Number(s[3]); lage.zuletzt = Date.now(); } if (r || s) setze(neu);
 }

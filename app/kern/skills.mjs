@@ -5,7 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { DATEN, TMP, einst, imOrdner } from './konfig.mjs';
+// Fachanleitungen, die mit der App kommen. Gleicher Name bei den eigenen Skills des Nutzers hat Vorrang.
+const EINGEBAUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'anleitungen');
 export const EIGENE = path.join(DATEN, 'skills'); fs.mkdirSync(EIGENE, { recursive: true });
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 
@@ -30,7 +33,7 @@ function ordnerLesen(wurzel, art) {
 }
 // Reihenfolge = Vorrang bei gleichem Namen: Projekt, eigene, fremde (von Claude Code und anderen; die schaltet der Nutzer einzeln ein)
 export function alle(ordner) {
-  const orte = [...(ordner ? ['.acode', '.agents', '.claude'].map(x => [path.join(ordner, x, 'skills'), 'projekt']) : []), [EIGENE, 'eigen'],
+  const orte = [...(ordner ? ['.acode', '.agents', '.claude'].map(x => [path.join(ordner, x, 'skills'), 'projekt']) : []), [EIGENE, 'eigen'], [EINGEBAUT, 'eingebaut'],
     ...['.agents', '.claude'].map(x => [path.join(os.homedir(), x, 'skills'), 'fremd'])];
   const m = new Map();
   for (const [o, a] of orte) for (const s of ordnerLesen(o, a)) if (!m.has(s.name.toLowerCase())) m.set(s.name.toLowerCase(), { ...s, an: a === 'fremd' ? einst.skillsAn.includes(s.name) : !einst.skillsAus.includes(s.name) });
@@ -48,7 +51,10 @@ function dateienIn(o, basis = o, l = []) {
 export function laden(name, ordner, eingabe = '') {
   const gesucht = String(name).toLowerCase().replace(/^\//, ''), s = aktive(ordner).find(x => x.name.toLowerCase() === gesucht); if (!s) return null;
   const k = kopfLesen(fs.readFileSync(path.join(s.ordner, 'SKILL.md'), 'utf8')), d = dateienIn(s.ordner).filter(x => x !== 'SKILL.md');
-  const text = k.text.replaceAll('$ARGUMENTS', () => eingabe).replaceAll('${CLAUDE_SKILL_DIR}', () => s.ordner);
+  // In der fertigen App liegen die eingebauten Anleitungen im Archiv app.asar, das PowerShell und Blender nicht lesen koennen: Hilfsdateien auspacken
+  // Immer alle: blender-clip baut auf den Teilen von nachbau auf
+  if (s.art === 'eingebaut' && d.length) { const wurzel = path.dirname(s.ordner); for (const n of fs.readdirSync(wurzel)) { const z = path.join(DATEN, 'anleitungen', n), l = dateienIn(path.join(wurzel, n)).filter(x => x !== 'SKILL.md'); if (l.length) fs.mkdirSync(z, { recursive: true }); for (const x of l) fs.writeFileSync(path.join(z, path.basename(x)), fs.readFileSync(path.join(wurzel, n, x))); } s.ordner = path.join(DATEN, 'anleitungen', path.basename(s.ordner)); }
+  const text = k.text.replaceAll('$ARGUMENTS', () => eingabe).replaceAll('${CLAUDE_SKILL_DIR}', () => s.ordner).replaceAll('SKILLORDNER', () => s.ordner);
   return { s, text: tx`Skill "${s.name}". Ordner: ${s.ordner}${d.length ? tx`\nWeitere Dateien darin (bei Bedarf mit Read lesen oder ausfuehren): ${d.slice(0, 60).join(', ')}` : ''}\nBefolge diese Anleitung fuer die aktuelle Aufgabe. Nennt sie Werkzeuge, die du nicht hast, nimm das passende eigene.\n\n${text.slice(0, 60000)}` };
 }
 export function entfernen(name) {

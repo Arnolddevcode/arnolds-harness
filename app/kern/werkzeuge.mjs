@@ -2,6 +2,7 @@
 import { tx } from './sprache.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { nativeImage } from 'electron';
@@ -13,6 +14,12 @@ import * as skills from './skills.mjs';
 import * as mcp from './mcp.mjs';
 import { browser } from './browser.mjs';
 import * as computer from './computer.mjs';
+import * as anbieter from './anbieter.mjs';
+import * as messen from './messen.mjs';
+import * as film from './film.mjs';
+import { rendert } from './render.mjs';
+import { syntax } from './syntax.mjs';
+import { anfrage } from './modell.mjs';
 
 const s = (beschr, extra = {}) => ({ type: 'string', description: beschr, ...extra });
 const n = beschr => ({ type: 'integer', description: beschr });
@@ -67,7 +74,10 @@ export const DEFS = [
   }, [])),
   t('Screenshot', tx('Macht Screenshots und zeigt sie dir: von einer Webseite/HTML-Datei (url), einem laufenden Programm (fenster) oder dem ganzen Bildschirm.'), { url: s(tx('Adresse oder HTML-Datei')), fenster: s(tx('Teil des Fenstertitels')), bildschirm: b(tx('ganzer Bildschirm')), zeiten: s(tx('Sekunden nach dem Start, z.B. "0.5,1.5" fuer Animationen')), breite: n(tx('Standard 1280')), hoehe: n(tx('Standard 800')) }),
   spaet(t('ReferenceImages', tx('Laedt Referenzbilder aus der Bildersuche und zeigt sie dir.'), { suche: s(tx('englischer Suchbegriff')), anzahl: n(tx('1 bis 4')) }, ['suche'])),
-  t('ImageCompare', tx('Legt dein Ergebnis (links) und die Vorlage (rechts) nebeneinander und zeigt dir das Bild.'), { ergebnis: s(tx('Pfad zu deinem Bild')), vorlage: s(tx('Pfad zur Vorlage')) }, ['ergebnis', 'vorlage']),
+  t('VideoRecord', tx('Macht aus einer HTML-Animation ein fertiges MP4-Video, Bild fuer Bild und ohne Ruckeln, auf Wunsch mit Ton. Zeigt dir danach eine Bildleiste und gemessene Auffaelligkeiten. Vorher Skill("video") laden.'), { url: s(tx('HTML-Datei')), ziel: s(tx('MP4-Datei im Projekt, z.B. werbung.mp4')), sekunden: n(tx('Laenge, falls die Seite kein window.film.dauer setzt')), breite: n(tx('Standard 1920')), hoehe: n(tx('Standard 1080')), fps: n(tx('Standard 30')) }, ['url', 'ziel']),
+  t('VideoView', tx('Zeigt dir ein Video als Bildleiste mit Zeitangaben und misst Standbilder, schwarze Bilder und Spruenge. Pflicht fuer jedes Video, das du gebaut oder gerendert hast (auch aus Blender). Mit von und bis eine Stelle genauer ansehen.'), { datei: s(tx('Pfad zum Video')), von: n(tx('ab Sekunde')), bis: n(tx('bis Sekunde')), zahl: n(tx('Bilder, 4 bis 24, Standard 12')) }, ['datei']),
+  t('ImageMeasure', tx('Vermisst ein Bild: sucht die genannten Gegenstaende und gibt fuer jeden genaue Lage, Groesse und Farben. Immer als Erstes, wenn du eine Vorlage nachbaust.'), { bild: s(tx('Pfad')), objekte: { type: 'array', items: s(tx('Gegenstand auf Englisch, eindeutig, z.B. "left tail light"')), description: tx('5 bis 14 Gegenstaende, ueber das ganze Bild verteilt') } }, ['bild', 'objekte']),
+  t('ImageCompare', tx('Legt dein Ergebnis (links) und die Vorlage (rechts) nebeneinander und zeigt dir das Bild. Mit objekte misst es ausserdem, was wie weit daneben liegt, und gibt eine gemessene Note.'), { ergebnis: s(tx('Pfad zu deinem Bild')), vorlage: s(tx('Pfad zur Vorlage')), objekte: { type: 'array', items: s(tx('Gegenstand auf Englisch, dieselben wie bei ImageMeasure')), description: tx('dieselbe Liste wie bei ImageMeasure') } }, ['ergebnis', 'vorlage']),
   spaet(t('ImageCrop', tx('Zerschneidet ein Bild in 2x2 oder 3x3 Teile und zeigt sie dir, um Details zu erkennen.'), { bild: s(tx('Pfad')), raster: n(tx('2 oder 3')) }, ['bild'])),
   t('Skill', tx('Laedt die Anleitung eines Skills aus der Liste "Vorhandene Skills". Danach folgst du ihr.'), { name: s(tx('Name des Skills')), eingabe: s(tx('Angaben zur Aufgabe, falls der Skill welche braucht')) }, ['name']),
   spaet(t('SkillSearch', tx('Sucht Skills im Verzeichnis skills.sh.'), { suche: s(tx('englische Stichworte, z.B. "pdf" oder "react"')) }, ['suche'])),
@@ -162,6 +172,18 @@ const mitBildern = (chat, text, pfade) => {
   return { inhalt: [{ type: 'text', text: text + '\n' + zeilen.join('\n') }, ...bilder], kurz: `${bilder.length} ${bilder.length === 1 ? tx('Bild') : tx('Bilder')}` };
 };
 
+// Bild fuer die Messung: klein genug zum Rechnen, gross genug fuer kleine Gegenstaende
+function pixel(datei) { const i = nativeImage.createFromPath(datei); if (i.isEmpty()) throw new Fehler(tx('Das Bild laesst sich nicht lesen (nur PNG und JPG).')); const k = i.resize({ width: 480, quality: 'good' }), g = k.getSize(); return { w: g.width, h: g.height, d: k.toBitmap() }; }
+const vorlagen = new Map();                                    // Orte in einer Vorlage aendern sich nicht: einmal fragen reicht
+async function orteVon(chat, datei, objekte, signal, merken) {
+  const key = datei + '|' + fs.statSync(datei).mtimeMs + '|' + objekte.join('|'); if (merken && vorlagen.has(key)) return vorlagen.get(key);
+  const ziel = chat.modell && chat.modell !== anbieter.STRATA ? anbieter.ziel(chat.modell, 'aus') : null;
+  const frage = async (block, text) => (await anfrage({ ziel, system: 'You are a precise vision tool.', tools: [], messages: [{ role: 'user', content: [block, { type: 'text', text }] }], denken: 'aus', maxTokens: 1500, signal })).inhalt.filter(x => x.type === 'text').map(x => x.text).join('\n');
+  let m = await messen.orte(frage, bildUebernehmen(chat, datei), objekte); if (m.size < objekte.length / 2) { const z = await messen.orte(frage, bildUebernehmen(chat, datei), objekte); if (z.size > m.size) m = z; }
+  if (merken) vorlagen.set(key, m); return m;
+}
+const objektListe = l => { const o = [...new Set((Array.isArray(l) ? l : []).map(x => String(x).trim()).filter(Boolean))].slice(0, messen.MAX_OBJEKTE); return o; };
+
 // ---------- Dateien suchen ----------
 const AUS = new Set(['node_modules', '.git', '__pycache__', '.venv', 'venv', '.next', 'dist-packages', 'site-packages']);
 async function* dateien(wurzel, stand = { n: 0 }) {
@@ -241,6 +263,11 @@ function unterschied(alt, neu) {
   const weg = a.slice(i, a.length - j), dazu = c.slice(i, c.length - j);
   return { zeile: i + 1, vor: a.slice(Math.max(0, i - 2), i), weg: weg.slice(0, 200), dazu: dazu.slice(0, 200), nach: a.slice(a.length - j, a.length - j + 2), plus: dazu.length, minus: weg.length };
 }
+// Gleich nach dem Schreiben sagen, wenn die Datei so nicht laufen kann (kern/syntax.mjs)
+async function formfehler(datei) {
+  const f = await syntax(datei, fs.readFileSync(datei, 'utf8')).catch(() => null); if (!f) return '';
+  return tx`\nACHTUNG, die Datei ist so kaputt${f.zeile ? tx` (Zeile ${f.zeile})` : ''}: ${f.text}${f.stelle ? tx`\nDort steht: ${f.stelle}` : ''}\nBehebe das zuerst, wenn es nicht nur ein Zwischenstand ist.`;
+}
 function schreiben(chat, datei, alt, neu) {
   const sicherung = sichern(chat, datei);
   fs.mkdirSync(path.dirname(datei), { recursive: true }); fs.writeFileSync(datei, neu); kennt(chat).add(datei.toLowerCase());
@@ -291,7 +318,7 @@ const W = {
     if (gibt && fs.statSync(d).isDirectory()) throw new Fehler(tx('Das ist ein Ordner.'));
     if (gibt && !kennt(chat).has(d.toLowerCase())) throw new Fehler(tx('Die Datei gibt es schon. Lies sie zuerst mit Read, damit nichts verloren geht, oder nimm Edit.'));
     const r = schreiben(chat, d, gibt ? fs.readFileSync(d, 'utf8') : '', content);
-    return { ...r, inhalt: tx`Geschrieben: ${d} (${content.split('\n').length} Zeilen)` };
+    return { ...r, inhalt: tx`Geschrieben: ${d} (${content.split('\n').length} Zeilen)` + await formfehler(d) };
   },
   async Edit({ file_path, old_string, new_string, replace_all }, { chat }) {
     const d = pfad(chat, file_path);
@@ -309,7 +336,7 @@ const W = {
     } else if (zahl > 1 && !replace_all) throw new Fehler(tx`old_string kommt ${zahl}-mal vor. Gib mehr Umgebung mit oder setze replace_all.`);
     else neu = alt.split(o).join(an(new_string));
     const r = schreiben(chat, d, alt, neu);
-    return { ...r, inhalt: tx`Geaendert: ${d} (${r.kurz}${zahl > 1 ? tx`, ${zahl} Stellen` : ''}).${hinweis}` };
+    return { ...r, inhalt: tx`Geaendert: ${d} (${r.kurz}${zahl > 1 ? tx`, ${zahl} Stellen` : ''}).${hinweis}` + await formfehler(d) };
   },
   async Glob({ pattern, path: ort }, { chat }) {
     const w = ort ? pfad(chat, ort) : chat.ordner, re = globRegex(/[\\/]/.test(pattern) || pattern.startsWith('**') ? pattern : '**/' + pattern), treffer = [];
@@ -396,7 +423,10 @@ const W = {
     const roh = (await r.text()).slice(0, 5e6), text = /html/i.test(art) ? htmlText(roh) : roh;
     return { inhalt: FREMD + (r.ok ? '' : `[HTTP ${r.status}]\n`) + stueck(text, offset), fehler: !r.ok, kurz: r.ok ? tx`${Math.max(1, Math.round(text.length / 1000))} Tsd. Zeichen` : 'HTTP ' + r.status };
   },
-  async BrowserOpen({ url, tab, wo }, { chat }) {
+  async BrowserOpen({ url, tab, wo }, k) {
+    const { chat } = k;
+    // Eigene HTML-Datei: der haeufigste vermeidbare Fehler in den Testlaeufen. Gemeint ist immer "zeig mir, wie sie aussieht"
+    if (/\.html?([?#].*)?$/i.test(url) && !/^https?:/i.test(url)) { const r = await W.Screenshot({ url }, k); if (Array.isArray(r.inhalt)) r.inhalt[0].text = tx('Lokale Datei, darum als Screenshot (der Browser zeigt nur http und https; zum Bedienen vorher einen lokalen Server starten).') + '\n' + r.inhalt[0].text; return r; }
     if (!/^https?:\/\//i.test(url)) throw new Fehler(tx('Nur http- und https-Adressen. HTML-Dateien mit Screenshot ansehen.'));
     const r = await browser.rufen('oeffnen', { url, tab, wo: woVon(chat, wo, tab) }, 45000); chat.tab = r.tab; chat.wo = r.wo;
     return { inhalt: tx`Tab ${r.tab}: ${r.titel}\n${r.url}\nJetzt BrowserRead.`, kurz: r.titel?.slice(0, 50) || 'offen' };
@@ -492,7 +522,18 @@ $a = Get-CimInstance Win32_ComputerSystem
     return k.ausfuehrer(a);
   },
   async Screenshot({ url, fenster, bildschirm, zeiten, breite, hoehe }, { chat, signal }) {
-    const a = ['-Ziel', path.join(chat.ordner, 'screenshots')];
+    const ordner = path.join(chat.ordner, 'screenshots');
+    if (url && modellHaken.seite) {
+      const u = /^(https?|file):/i.test(url) ? url : pathToFileURL(pfad(chat, url)).href, z = String(zeiten || '1').split(/[,; ]+/).map(x => Number(x.replace(',', '.'))).filter(x => x >= 0 && x <= 120).slice(0, 8), g = (v, s) => Math.min(3000, Math.max(200, Math.round(Number(v) || s)));
+      const r = await modellHaken.seite(u, { breite: g(breite, 1280), hoehe: g(hoehe, 800), zeiten: z.length ? z : [1], ziel: ordner, signal }).catch(e => { if (signal?.aborted) throw e; return null; });
+      if (r?.pfade.length) {
+        const b = mitBildern(chat, 'Screenshots:', r.pfade); if (r.leer) b.inhalt[0].text += tx('\n\nDas Bild ist einfarbig: Die Seite zeigt nichts an.');
+        if (r.fehler.length) { b.inhalt[0].text += tx`\n\nFEHLER IN DER SEITE (zuerst beheben):\n${r.fehler.map(x => '- ' + x).join('\n')}`; b.kurz += tx`, ${r.fehler.length} Seitenfehler`; }
+        if (r.handy) { b.inhalt[0].text += tx`\n\nHANDY-FEHLER (beheben): Auf einem echten Handy wird diese Seite ${r.handy} statt ${g(breite, 1280)} Pixel breit, rechts fehlt ein Stueck. Dieses Bild zeigt das nicht, weil es ein schmales Fenster ist. Ursache ist ein Element, das schon beim Laden breiter als der Schirm ist, oft ein canvas mit festem width. Abhilfe: im CSS max-width: 100% fuer dieses Element, bevor das Skript laeuft.`; b.kurz += tx(', Handy zu breit'); }
+        if (r.log.length) b.inhalt[0].text += tx`\n\nconsole.log der Seite:\n${r.log.join('\n').slice(-2500)}`; return b;
+      }
+    }
+    const a = ['-Ziel', ordner];
     if (url) a.push('-Url', /^(https?|file):/i.test(url) ? url : pfad(chat, url)); else if (fenster) a.push('-Fenster', fenster); else if (bildschirm) a.push('-Bildschirm'); else throw new Fehler(tx('url, fenster oder bildschirm angeben.'));
     if (zeiten) a.push('-Zeiten', String(zeiten)); if (breite) a.push('-Breite', String(breite)); if (hoehe) a.push('-Hoehe', String(hoehe));
     const o = await ps1('screenshot.ps1', a, chat, signal), p = bildPfade(o);
@@ -504,11 +545,32 @@ $a = Get-CimInstance Win32_ComputerSystem
     if (!p.length) throw new Fehler(o.slice(0, 400) || tx('Keine Bilder gefunden.'));
     return mitBildern(chat, tx('Referenzbilder (nur als Vorlage):'), p);
   },
-  async ImageCompare({ ergebnis, vorlage }, { chat, signal }) {
+  async VideoRecord({ url, ziel, sekunden, breite, hoehe, fps }, k) {
+    const { chat, signal, teil } = k, d = pfad(chat, ziel || 'video.mp4'), g = (v, st, min, max) => Math.min(max, Math.max(min, Math.round(Number(v) || st)));
+    if (!/\.mp4$/i.test(d) || path.relative(chat.ordner, d).startsWith('..') || path.isAbsolute(path.relative(chat.ordner, d))) throw new Fehler(tx('ziel muss eine .mp4-Datei im Projektordner sein.'));
+    const u = /^(https?|file):/i.test(url) ? url : pathToFileURL(pfad(chat, url)).href; chat.videos ??= [];
+    if (fs.existsSync(d) && !chat.videos.includes(d)) { fs.mkdirSync(SICHERUNG, { recursive: true }); fs.copyFileSync(d, path.join(SICHERUNG, Date.now() + '-' + path.basename(d))); }
+    const r = await film.aufnehmen(u, { ziel: d, breite: g(breite, 1920, 160, 3840), hoehe: g(hoehe, 1080, 160, 3840), fps: g(fps, 30, 5, 60), sekunden, signal, melden: p => teil?.(tx`Aufnahme ${p} %\n`) }); if (!chat.videos.includes(d)) chat.videos.push(d);
+    const v = await W.VideoView({ datei: d }, k); v.inhalt[0].text = tx`Video fertig: ${d}\n${r.dauer.toFixed(1)} s, ${r.bilder} Bilder, ${r.mb} MB, ${r.ton ? tx('mit Ton') : tx('ohne Ton')}, Aufnahme dauerte ${r.sek} s.` + (r.tonFehler ? '\n' + r.tonFehler : '') + (r.fehler.length ? tx`\n\nFEHLER IN DER SEITE (zuerst beheben):\n${r.fehler.map(x => '- ' + x).join('\n')}` : '') + '\n\n' + v.inhalt[0].text; v.kurz = tx`${r.dauer.toFixed(0)} s Video`; return v;
+  },
+  async VideoView({ datei, von, bis, zahl }, { chat }) {
+    const d = pfad(chat, datei); if (!fs.existsSync(d)) throw new Fehler(tx`Datei nicht gefunden: ${d}`);
+    const r = await film.ansehen(d, { von, bis, zahl, ziel: path.join(chat.ordner, 'screenshots', `video-${Date.now()}.png`) }).catch(e => { throw new Fehler(tx`Das Video laesst sich nicht oeffnen: ${e.message}`); });
+    return { ...mitBildern(chat, tx`${path.basename(d)}: ${r.dauer.toFixed(1)} s, ${r.breite}x${r.hoehe}. Gemessen: ${r.hinweise.length ? r.hinweise.join('; ') : tx('keine Standbilder, keine schwarzen Stellen')}.\nPruefe die Bilder der Reihe nach: Versteht ein Fremder die Handlung? Ist die Hauptsache immer gross im Bild? Ist etwas abgeschnitten, verdeckt oder unlesbar?`, [r.bild]), kurz: tx`${r.dauer.toFixed(0)} s angesehen` };
+  },
+  async ImageMeasure({ bild, objekte }, { chat, signal }) {
+    const p = pfad(chat, bild), l = objektListe(objekte); if (l.length < 2) throw new Fehler(tx('Nenne mindestens zwei Gegenstaende.'));
+    const m = await orteVon(chat, p, l, signal, true); if (!m.size) throw new Fehler(tx('Nichts davon gefunden. Benenne die Gegenstaende einfacher und auf Englisch.'));
+    const g = nativeImage.createFromPath(p).getSize();
+    return { inhalt: tx`Bild ${g.width} x ${g.height} (Seitenverhaeltnis ${(g.width / g.height).toFixed(3)}). Orte in 0 bis 1, u nach rechts, v nach unten:\n` + messen.beschreiben(l, m, pixel(p)), kurz: tx`${m.size} vermessen` };
+  },
+  async ImageCompare({ ergebnis, vorlage, objekte }, { chat, signal }) {
     const ziel = path.join(chat.ordner, 'screenshots', `vergleich_${Date.now()}.png`); fs.mkdirSync(path.dirname(ziel), { recursive: true });
     const o = await ps1('vergleich.ps1', ['-Render', pfad(chat, ergebnis), '-Referenz', pfad(chat, vorlage), '-Ausgabe', ziel], chat, signal);
     if (!fs.existsSync(ziel)) throw new Fehler(o.slice(0, 600));
-    return mitBildern(chat, tx('Links dein Ergebnis, rechts die Vorlage. Jetzt 10 Unterschiede und Note 0-10:'), [ziel]);
+    const l = objektListe(objekte); if (l.length < 2) return mitBildern(chat, tx('Links dein Ergebnis, rechts die Vorlage. Jetzt 10 Unterschiede und Note 0-10:'), [ziel]);
+    const pv = pfad(chat, vorlage), pe = pfad(chat, ergebnis), soll = await orteVon(chat, pv, l, signal, true), ist = await orteVon(chat, pe, l, signal), v = messen.vergleichen(l, soll, ist, pixel(pv), pixel(pe));
+    const r = mitBildern(chat, tx('Links dein Ergebnis, rechts die Vorlage.\n') + v.text, [ziel]); r.kurz = tx`Note ${v.note.toFixed(1)}/10`; return r;
   },
   ToolSearch({ suche }, { chat }) {
     const g = werkzeugSuche(suche);
@@ -555,25 +617,10 @@ $a = Get-CimInstance Win32_ComputerSystem
 
 // Blender-Rendern auf derselben Grafikkarte wie Qwen loest Treiber-Resets aus (19.12.: 15x nvlddmkm 153, Blender 0xC0000409),
 // danach nimmt Strata keine Bilder mehr an. Darum rendert Blender nur, waehrend Qwen mit Entladen aus dem Grafikspeicher ist.
-const RENDER_BEFEHL = /blender[^\n]*(\s-f\s|\s-a(\s|$)|--render-(frame|anim)|render\.render\()/i;
-// Blender mit --python/-P datei.py: rendert das Skript? (So lief am 20.12. ein ganzer Render an der Sperre vorbei.)
-const RENDER_IM_SKRIPT = /bpy\.ops\.render\.(render|opengl)\s*\(|\.render\.render\s*\(/;
-function rendertSkript(befehl, k, tiefe = 0) {
-  // Startet der Befehl eine eigene .ps1/.bat/.cmd, deren Inhalt mitpruefen (eine Ebene tief)
-  if (tiefe === 0) for (const m of befehl.matchAll(/(?:"([^"]+\.(?:ps1|bat|cmd))"|'([^']+\.(?:ps1|bat|cmd))'|([^\s"'&|;]+\.(?:ps1|bat|cmd)))/gi)) {
-    try { const inhalt = fs.readFileSync(path.resolve(k.ordner || '.', m[1] || m[2] || m[3]), 'utf8'); if (RENDER_BEFEHL.test(inhalt) || rendertSkript(inhalt, k, 1)) return true; } catch { }
-  }
-  if (!/blender/i.test(befehl)) return false;
-  for (const m of befehl.matchAll(/(?:--python|-P)\s+(?:"([^"]+)"|'([^']+)'|(\S+))/g)) {
-    const f = m[1] || m[2] || m[3];
-    try { if (RENDER_IM_SKRIPT.test(fs.readFileSync(path.resolve(k.ordner || '.', f), 'utf8'))) return true; } catch { }
-  }
-  return false;
-}
 function gpuSperre(name, input, k) {
   if (k.modell && k.modell !== 'strata') return null;            // nur wenn Qwen lokal auf der Grafikkarte liegt
   const befehl = typeof input?.command === 'string' ? input.command : '';
-  if (['PowerShell', 'Bash'].includes(name) && (RENDER_BEFEHL.test(befehl) || rendertSkript(befehl, k)))
+  if (['PowerShell', 'Bash'].includes(name) && rendert(befehl, k))
     return tx('Blender-Rendern teilt sich sonst die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz (danach nimmst du keine Bilder mehr an). Rendere nur mit dem Werkzeug Entladen (falls nicht geladen: ToolSearch "entladen"): gleicher Befehl als befehl, er muss warten, bis Blender fertig ist (z.B. blender.exe -b datei.blend -f 80 ohne Hintergrund). Danach pruefst du das Ergebnis.');
   if (/blender/i.test(name) && typeof input?.code === 'string' && /bpy\.ops\.render\.render/.test(input.code))
     return tx('Im offenen Blender nicht rendern: das teilt sich die Grafikkarte mit dir und bringt den Grafiktreiber zum Absturz. Speichere die Datei und rendere mit dem Werkzeug Entladen und blender.exe -b datei.blend -f <Bild>.');

@@ -11,7 +11,7 @@ import { STEUERT } from './computer.mjs';
 // Das Python der Engine ist immer dabei, sobald ein Modell eingerichtet ist
 export const MODI = ['fragen', 'mittel', 'lauto', 'onlydel'];
 
-const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'Screenshot',
+const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'ImageMeasure', 'Screenshot', 'VideoRecord', 'VideoView',
   'BrowserTabs', 'BrowserRead', 'BrowserScroll', 'BrowserScreenshot', 'BrowserClose']);
 const GEHEIM = /(\\|\/)(\.ssh|\.aws|\.gnupg|anmeldung)(\\|\/)|(\\|\/)(\.env(\.[^\\/]*)?|creds\.json|token\.txt|tresor\.json|id_(rsa|ed25519)[^\\/]*|login data|cookies|\.credentials\.json)$/i;
 const KAUF = /(kauf|bestell|bezahl|zahlung|\bpay\b|\bbuy\b|checkout|purchase|\border\b|abonn|subscribe|überweis|ueberweis|transfer|löschen|loeschen|\bdelete\b|\bremove\b|entfernen|senden|\bsend\b|absenden|veröffentlich|posten|\bpost\b|publish|teilen|\bshare\b|konto schließen)/i;
@@ -87,7 +87,8 @@ export async function pruefen(chat, name, input, info = {}) {
   }
   if (name === 'BrowserClick' || name === 'BrowserType') {
     // Kaufen, Senden, Loeschen usw. fragt in JEDER Stufe nach: das passiert in deinen angemeldeten Konten
-    if (info.kritisch || KAUF.test(info.beschriftung || '')) return ask(tx`Das kann etwas auslösen, das sich nicht zurücknehmen lässt: „${(info.beschriftung || tx('Formular absenden')).slice(0, 80)}“ auf ${info.host}.`);
+    // Ausnahme bei Onlydel: Seiten von diesem PC (localhost). Dort testet das Modell die Formulare, die es selbst gebaut hat; angemeldete Konten gibt es nicht
+    if (!(modus === 'onlydel' && lokal(info.host)) && (info.kritisch || KAUF.test(info.beschriftung || ''))) return ask(tx`Das kann etwas auslösen, das sich nicht zurücknehmen lässt: „${(info.beschriftung || tx('Formular absenden')).slice(0, 80)}“ auf ${info.host}.`);
     if (modus === 'onlydel') return { e: 'allow' };
     if (modus === 'lauto') return hook(chat, name, { ...input, seite: info.host, element: info.beschriftung }, 'auto');
     return ask(tx`Auf ${info.host || tx('der Seite')} klicken und tippen.`, info.host && modus === 'mittel' ? 'klick:' + info.host : null);

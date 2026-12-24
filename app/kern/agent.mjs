@@ -14,8 +14,9 @@ import { pruefen, MODI } from './freigabe.mjs';
 import { browser } from './browser.mjs';
 import * as anbieter from './anbieter.mjs';
 import * as computer from './computer.mjs';
+import * as abnahme from './abnahme.mjs';
 
-export const agent = { melden: () => {}, fertig: () => {}, frage: () => {}, maxKontext: 256000 };
+export const agent = { melden: () => {}, fertig: () => {}, frage: () => {}, maxKontext: 256000, geladen: 0, wachsenAb: 0.8 };
 const chats = new Map();      // geladene Gespraeche
 const laeufe = new Map();     // chatId -> { ab, post, offen, status, ... }
 // Der Anfang des Prompts wird je Gespraech einmal gebaut und bleibt dann gleich (Cache des Servers)
@@ -23,6 +24,15 @@ const anfang = c => c.system ||= systemPrompt(c);
 // Welches Modell rechnet? null = Strata auf diesem PC. Wurde ein Modell geloescht, faellt das Gespraech auf Strata zurueck.
 const zielVon = c => c.modell && c.modell !== anbieter.STRATA ? anbieter.ziel(c.modell, c.denken) : null;
 const kontextVon = c => (c.modell && c.modell !== anbieter.STRATA && anbieter.finde(c.modell)?.kontext) || agent.maxKontext;      // ohne Tresor: wird oft gerufen
+// Strata startet mit kleinem Kontext und waechst bei Bedarf. Fuer das Gespraech zaehlt der volle, fuer die einzelne Anfrage der geladene.
+const jetztFrei = c => (zielVon(c) ? kontextVon(c) : Math.min(kontextVon(c), agent.geladen || Infinity)) - laenge(c);
+async function kontextWachsen(lauf) {
+  const c = lauf.chat; if (zielVon(c) || lauf.gewachsen === agent.geladen || !modellHaken.wachsen || !agent.geladen || agent.geladen >= agent.maxKontext || laenge(c) < agent.geladen * agent.wachsenAb) return;
+  lauf.gewachsen = agent.geladen;                             // je Groesse nur ein Versuch, die naechste Stufe darf spaeter folgen
+  agent.melden(c.id, { art: 'auto', text: tx('Das Gespräch wird lang. Qwen lädt einmal neu mit mehr Kontext …') });
+  if (!await modellHaken.wachsen(laenge(c))) throw new Error(tx('Qwen ließ sich nicht mit mehr Kontext laden. Lade das Modell neu und mach dann weiter.'));
+  lauf.ab.signal.throwIfAborted();
+}
 const datei = id => path.join(CHATS, id + '.json');
 const pruefId = id => { if (!/^[a-z0-9]{8,24}$/.test(id)) throw new Error(tx('Ungültige Kennung.')); return id; };
 
@@ -115,6 +125,7 @@ export function antworten(chatId, frageId, a) {
   o.antworten(a); return true;
 }
 export const offeneFrage = () => { for (const l of laeufe.values()) if (l.offen) return l; return null; };
+export const bedarf = id => { try { return id ? laenge(holen(id)) : 0; } catch { return 0; } };       // so lang ist ein Gespraech (fuer den Kontext beim Laden)
 export const laufVon = id => laeufe.get(id);
 export const laufende = () => [...laeufe.values()];
 
@@ -182,7 +193,7 @@ export function weiter(id) { const c = holen(id); if (!laeufe.has(id) && c.messa
 export function stoppen(id) { laeufe.get(id)?.ab.abort(); }
 
 async function starten(c, von) {
-  const lauf = { chat: c, ab: new AbortController(), post: [], offen: null, status: 'arbeitet', von, beginn: Date.now(), autoWahl: !!c.auto, strom: null, gleich: new Map(), runde: 0, faellig: true, ohneNotiz: 0 };
+  const lauf = { chat: c, ab: new AbortController(), post: [], offen: null, status: 'arbeitet', von, beginn: Date.now(), autoWahl: !!c.auto, strom: null, gleich: new Map(), runde: 0, faellig: true, ohneNotiz: 0, ab0: Math.max(0, c.messages.length - 1) };
   laeufe.set(c.id, lauf); stand(lauf, 'arbeitet');
   let ende = { art: 'fertig' };
   try { await schleife(lauf); }
@@ -190,6 +201,7 @@ async function starten(c, von) {
     if (e.abgebrochen || lauf.ab.signal.aborted) ende = { art: 'gestoppt' };
     else ende = { art: e instanceof ServerWeg ? 'server_weg' : 'fehler', text: e.message };
   }
+  if (ende.art === 'gestoppt' && c.messages.at(-1)?.content?.[0]?._abnahme) c.messages.pop();      // die Pruefung ist abgesagt, deine naechste Nachricht soll sie nicht fortsetzen
   freigeben(lauf); reparieren(c); laeufe.delete(c.id); computer.fertig(c);
   const dauer = Date.now() - lauf.beginn, letzte = c.messages.at(-1);
   if (ende.art === 'fertig' && letzte) { letzte._dauer = dauer; lauf.weg = gedankenWeg(c); }
@@ -238,6 +250,7 @@ async function schleife(lauf) {
   const c = lauf.chat, signal = lauf.ab.signal, senden = e => agent.melden(c.id, e);
   for (;;) {
     await platz(lauf); signal.throwIfAborted();
+    await kontextWachsen(lauf);
     if (lauf.autoWahl) { lauf.autoWahl = false; await autoStufe(lauf); }
     if (laenge(c) > grenze(kontextVon(c), c.denken, 'zwang') && c.messages.length > 1) await zusammenfassen(lauf);
     // Ultracode: in diesem Schritt nach dem Denken die Notizen verlangen?
@@ -256,7 +269,7 @@ async function schleife(lauf) {
     lauf.strom = { bloecke: [], liest: null }; senden({ art: 'zug' });
     const t0 = Date.now(); let tErst = 0, r;
     try {
-      r = await anfrage({ system: lauf.system, tools: werkzeugListe(c), messages: c.messages, denken: c.denken, frei: kontextVon(c) - laenge(c) - 1500, ziel: zielVon(c), signal, zusatz: notieren ? { tool_choice: { type: 'tool', name: 'Notizen' }, reasoning_budget_tokens: RUNDE_BUDGET[c.denken] } : pcZug ? { reasoning_budget_tokens: PC_BUDGET } : {} }, e => {
+      r = await anfrage({ system: lauf.system, tools: werkzeugListe(c), messages: c.messages, denken: c.denken, frei: jetztFrei(c) - 1500, ziel: zielVon(c), signal, zusatz: notieren ? { tool_choice: { type: 'tool', name: 'Notizen' }, reasoning_budget_tokens: RUNDE_BUDGET[c.denken] } : pcZug ? { reasoning_budget_tokens: PC_BUDGET } : {} }, e => {
         if (e.art === 'liest') { e.neu = Math.max(0, e.tokens - (c.tokens || 0)); lauf.strom.liest = e; }
         else {
           if (!tErst) tErst = Date.now();
@@ -298,12 +311,18 @@ async function schleife(lauf) {
     } else lauf.angestossen = 0;
     const _bilder = [];                                        // Bilder, die der Nutzer sehen soll (SENDEBILD-Zeilen)
     for (const b of inhalt) if (b.type === 'text') for (const m of b.text.matchAll(/^\s*SENDEBILD:\s*(.+?)\s*$/gim)) { try { _bilder.push(bildUebernehmen(c, path.resolve(c.ordner, m[1].replace(/^["'`]|["'`]$/g, ''))).datei); } catch {} }
-    anhaengen(c, { role: 'assistant', content: inhalt, _zeit: Date.now(), _stat, ...(_bilder.length ? { _bilder } : {}) });
+    // Ultracode: Folgt noch eine Pruefrunde, ist das keine Antwort, sondern ein Zwischenstand. Das Fenster zeigt ihn eingeklappt
+    const pruef = aufrufe.length || lauf.post.length ? null : abnahme.abnahme(lauf, { letzter: inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n') });
+    anhaengen(c, { role: 'assistant', content: inhalt, _zeit: Date.now(), _stat, ...(pruef ? { _pruefrunde: lauf.abnahmen, _pruefrunden: abnahme.RUNDEN } : {}), ...(_bilder.length ? { _bilder } : {}) });
     lauf.antwort = inhalt;
 
     if (!aufrufe.length) {
       const post = postAbholen(lauf);
       if (post.length) { anhaengen(c, postNachricht(post)); nochmalDenken(lauf); continue; }
+      if (pruef) {
+        c.messages.push({ role: 'user', content: [{ type: 'text', text: pruef, _anzeige: '', _abnahme: true }], _versteckt: true, _zeit: Date.now() }); speichern(c);
+        nochmalDenken(lauf); continue;
+      }
       return;
     }
     // Zwischendurch auffrischen: nach vielen Schritten haelt das Modell fest, wo es steht, und denkt noch einmal nach
@@ -315,6 +334,7 @@ async function schleife(lauf) {
       else if (a._kaputt || (r.stop === 'max_tokens' && a === aufrufe.at(-1))) erg = { inhalt: tx('Fehler: Der Aufruf war unvollstaendig (zu lang oder kaputtes JSON). Teile grosse Dateien in mehrere Schritte auf.'), fehler: true, kurz: tx('unvollständig') };
       else erg = await einWerkzeug(lauf, a, senden).catch(e => { if (!e.abgebrochen) throw e; return { inhalt: tx('Vom Nutzer gestoppt.'), fehler: true, kurz: 'gestoppt' }; });
       if (erg.abgelehnt) halt = true;
+      abnahme.merken(lauf, a, erg.fehler);
       const { inhalt: text, fehler, abgelehnt, ...ui } = erg;
       const block = { type: 'tool_result', tool_use_id: a.id, content: text, ...(fehler ? { is_error: true } : {}), _ui: { ...ui, fehler: !!fehler, abgelehnt: !!abgelehnt } };
       ergebnisse.push(block); senden({ art: 'werkzeug_fertig', id: a.id, block, todos: a.name === 'TodoWrite' ? c.todos : undefined });
@@ -438,14 +458,15 @@ async function ausfuehrer(lauf, { auftrag, schwer }, teil) {
 
 // Wird das Gespraech zu lang, fasst das Modell es zusammen. Die alten Nachrichten bleiben im Fenster sichtbar.
 async function zusammenfassen(lauf) {
-  const c = lauf.chat; stand(lauf, 'fasst');
+  const c = lauf.chat; stand(lauf, 'fasst'); await kontextWachsen(lauf);
   const letzte = c.messages.at(-1), frage = { type: 'text', text: tx('Das Gespraech wird zu lang und wird jetzt durch deine Zusammenfassung ersetzt. Schreibe sie so, dass du ohne das alte Gespraech nahtlos weiterarbeiten kannst: 1. Auftrag und alle Wuensche des Nutzers (woertlich, wo wichtig), 2. was erledigt ist, mit vollstaendigen Dateipfaden, 3. wichtige Erkenntnisse und Fehler, 4. aktueller Stand und der genaue naechste Schritt. Benutze kein Werkzeug.') };
   const messages = letzte.role === 'user' ? [...c.messages.slice(0, -1), { role: 'user', content: [...(typeof letzte.content === 'string' ? [{ type: 'text', text: letzte.content }] : letzte.content), frage] }] : [...c.messages, { role: 'user', content: [frage] }];
-  const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 10000, frei: kontextVon(c) - laenge(c) - 500, signal: lauf.ab.signal, zusatz: c.denken === 'aus' ? {} : { reasoning_budget_tokens: 1500 } });
+  const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 10000, frei: jetztFrei(c) - 500, signal: lauf.ab.signal, zusatz: c.denken === 'aus' ? {} : { reasoning_budget_tokens: 1500 } });
   const text = r.inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   if (text.length < 80) throw new Error(tx('Das Gespräch ist fast voll und ließ sich nicht zusammenfassen. Starte ein neues.'));
   // Die letzte Nutzer-Nachricht bleibt woertlich erhalten, falls sie noch unbeantwortet ist
   const offen = letzte.role === 'user' ? letzte.content.filter?.(b => b.type === 'text' && b._anzeige).map(b => b.text).join('\n') : '';
+  lauf.auftrag ||= abnahme.auftragText(c.messages, lauf.ab0 || 0);      // fuer die Abnahme am Ende: der Auftrag in den Worten des Nutzers
   c.archiv.push(...c.messages);
   c.messages = [{ role: 'user', content: [{ type: 'text', text: tx`[Zusammenfassung des bisherigen Gespraechs]\n${text}\n\n${offen ? tx('Letzte Nachricht des Nutzers: ') + offen : tx('Mach beim naechsten Schritt weiter.')}${c.geladen?.length ? tx('\n\nNachgeladene Werkzeuge, weiter benutzbar:\n') + geladeneTexte(c) : ''}` }], _zusammenfassung: text, _zeit: Date.now() }];
   c.system = null;                                             // hier wird ohnehin alles neu gelesen: Anweisungen und Skills auffrischen
