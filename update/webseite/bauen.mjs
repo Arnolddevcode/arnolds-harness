@@ -2,6 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const hier = path.dirname(fileURLToPath(import.meta.url)), Z = path.join(hier, '..', 'repo', 'docs'), V = JSON.parse(fs.readFileSync(path.join(hier, '..', '..', 'app', 'package.json'), 'utf8')).version, TAG = new Date().toISOString().slice(0, 10);
 const WEB = 'https://arnolddevcode.github.io/arnolds-harness/', GH = 'https://github.com/Arnolddevcode/arnolds-harness', DL = GH + '/releases/latest/download/Arnolds-Harness-Setup.exe';
+const STAND = (await import('node:crypto')).createHash('sha1').update(['stil.css', 'seite.js'].map(f => fs.readFileSync(path.join(hier, f), 'utf8')).join('')).digest('hex').slice(0, 8);      // neue Fassung, neue Adresse: sonst zeigt der Browser bis zu 10 Minuten das alte Aussehen
 const e = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 const T = {
@@ -123,7 +124,7 @@ function seite(t) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#14232a">
 <link rel="icon" href="${w}medien/icon.png" type="image/png">
-<link rel="stylesheet" href="${w}stil.css">
+<link rel="stylesheet" href="${w}stil.css?v=${STAND}">
 <script type="application/ld+json">${JSON.stringify(daten).replace(/</g, '\\u003c')}</script>
 </head>
 <body>
@@ -154,7 +155,7 @@ function seite(t) {
 <section class="schluss"><h2>${e(t.schlussTitel)}</h2><p class="tun"><a class="knopf" href="${DL}">${e(t.laden)}</a> <a class="still" href="${GH}/issues">${e(t.fehler)}</a></p><p>${e(t.schluss)}</p></section>
 </main>
 <footer><p>${e(t.fuss)}</p></footer>
-<script src="${w}seite.js" defer></script>
+<script src="${w}seite.js?v=${STAND}" defer></script>
 </body>
 </html>
 `;

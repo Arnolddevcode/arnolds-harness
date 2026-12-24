@@ -7,26 +7,27 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
-html { scroll-behavior: smooth; }
-body { overflow-x: clip; background: var(--grund); color: var(--text); font: 17px/1.6 var(--satz); }
+/* Auf grossen Monitoren waechst alles mit: Schrift ueber rem, Breite ueber --breit (2560 px: 1800 statt 1180) */
+html { scroll-behavior: smooth; font-size: clamp(100%, .52vw + 8.5px, 135%); --breit: min(max(1180px, 76vw), 1800px); }
+body { overflow-x: clip; background: var(--grund); color: var(--text); font: 1.0625rem/1.6 var(--satz); }
 a { color: var(--liest); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--liest); outline-offset: 3px; border-radius: 6px; }
 h1, h2, h3, dt, th, .knopf, .marke { font-family: var(--din); }
 h1 { font-size: clamp(2.2rem, 4.1vw, 3.75rem); line-height: 1.04; letter-spacing: -.01em; font-weight: 700; max-width: 17ch; text-wrap: balance; }
 h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.15; font-weight: 700; text-wrap: balance; }
-main, .kopf, footer { width: min(1180px, 100% - 40px); margin-inline: auto; }
+main, .kopf, footer { width: min(var(--breit), 100% - 40px); margin-inline: auto; }
 section { margin-top: clamp(64px, 9vw, 120px); }
 video { display: block; width: 100%; height: auto; background: var(--tief); }
 
 .kopf { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
-.marke { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-size: 1.25rem; font-weight: 600; } .marke svg { width: 38px; height: 38px; }
+.marke { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-size: 1.25rem; font-weight: 600; } .marke svg { width: 2.4rem; height: 2.4rem; }
 .kopf nav { display: flex; gap: 24px; } .kopf nav a { color: var(--leise); text-decoration: none; padding: 8px 0; } .kopf nav a:hover { color: var(--text); text-decoration: underline; }
 
 /* Links die Worte, rechts das Ergebnis bis an den Rand des Fensters */
-.held { margin-top: clamp(20px, 3vw, 44px); display: grid; grid-template-columns: minmax(0, 510px) minmax(0, 1fr); gap: 56px; align-items: center; width: calc(50% + 50vw); }
+.held { margin-top: clamp(20px, 3vw, 44px); display: grid; grid-template-columns: minmax(0, 32rem) minmax(0, 1fr); gap: 3.5rem; align-items: center; width: calc(50% + 50vw); }
 .gross { font-size: clamp(1.08rem, 1.7vw, 1.28rem); color: var(--leise); max-width: 62ch; margin-top: 22px; }
 .tun { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; margin-top: 30px; }
-.knopf { display: inline-block; background: var(--schreibt); color: #1a1405; text-decoration: none; font-weight: 700; font-size: 1.2rem; padding: 14px 26px; border-radius: 10px; transition: background .15s; } .knopf:hover { background: #ffd27a; }
+.knopf { display: inline-block; background: var(--schreibt); color: #1a1405; text-decoration: none; font-weight: 700; font-size: 1.2rem; padding: .85rem 1.6rem; border-radius: 10px; transition: background .15s; } .knopf:hover { background: #ffd27a; }
 .still { color: var(--liest); background: none; border: 0; font: inherit; padding: 8px 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .klein { color: var(--leise); font-size: .95rem; margin-top: 14px; }
 
@@ -44,21 +45,23 @@ figure video { border-radius: 10px; } figcaption { color: var(--leise); margin-t
 
 .tempo > p { color: var(--leise); max-width: 66ch; margin-top: 14px; }
 .rennen { display: grid; grid-template-columns: 1fr 1fr; margin-top: 28px; border-radius: 14px; overflow: hidden; } .rennen > div { background: var(--tief); padding: 22px 24px; min-width: 0; } .rennen .neu { background: var(--flaeche); }
-.rennen pre { font: 14px/1.5 var(--code); height: 21em; overflow: hidden; color: var(--leise); display: flex; flex-direction: column; justify-content: flex-end; } .rennen .neu pre { color: var(--text); }
+.rennen pre { font: .875rem/1.5 var(--code); height: 21em; overflow: hidden; color: var(--leise); display: flex; flex-direction: column; justify-content: flex-end; } .rennen .neu pre { color: var(--text); }
 .rennen pre::after { content: none; } .rennen p { display: flex; align-items: baseline; gap: 14px; font-family: var(--din); margin-top: 16px; color: var(--leise); } .rennen b { font-size: 2.1rem; line-height: 1; color: var(--leise); } .rennen .neu b, .rennen .neu p { color: var(--schreibt); } .rennen canvas { flex: 1; min-width: 0; height: 28px; align-self: flex-end; }
 .nochmal { margin-top: 10px; }
 
-.kann dl { margin-top: 26px; } .kann dl div { display: grid; grid-template-columns: minmax(180px, 300px) 1fr; gap: 6px 32px; padding: 18px 0; border-top: 1px solid var(--linie); } .kann dt { font-size: 1.25rem; font-weight: 600; } .kann dd { color: var(--leise); max-width: 64ch; }
+.kann dl { margin-top: 26px; } .kann dl div { display: grid; grid-template-columns: minmax(180px, 19rem) 1fr; gap: 6px 32px; padding: 18px 0; border-top: 1px solid var(--linie); } .kann dt { font-size: 1.25rem; font-weight: 600; } .kann dd { color: var(--leise); max-width: 64ch; }
 
 .fragt > p { color: var(--leise); max-width: 66ch; margin-top: 14px; } .fragt ol { list-style: none; padding: 0; margin-top: 26px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; } .fragt li { display: flex; flex-direction: column; gap: 8px; color: var(--leise); } .fragt b { font-family: var(--din); font-size: 1.2rem; font-weight: 600; color: var(--text); }
 .stufe { display: flex; align-items: flex-end; gap: 5px; height: 40px; } .stufe i { width: 11px; background: var(--linie); border-radius: 2px; } .stufe i:nth-child(1) { height: 35%; } .stufe i:nth-child(2) { height: 55%; } .stufe i:nth-child(3) { height: 77%; } .stufe i:nth-child(4) { height: 100%; } .stufe .an { background: var(--schreibt); }
 
-.pc table { border-collapse: collapse; margin-top: 22px; width: 100%; max-width: 860px; } .pc th { text-align: left; font-weight: 600; font-size: 1.1rem; width: 230px; vertical-align: top; } .pc th, .pc td { padding: 12px 20px 12px 0; border-top: 1px solid var(--linie); } .pc td { color: var(--leise); }
+.pc table { border-collapse: collapse; margin-top: 22px; width: 100%; max-width: 56rem; } .pc th { text-align: left; font-weight: 600; font-size: 1.1rem; width: 14.5rem; vertical-align: top; } .pc th, .pc td { padding: 12px 20px 12px 0; border-top: 1px solid var(--linie); } .pc td { color: var(--leise); }
 
-.fragen details { border-top: 1px solid var(--linie); padding: 16px 0; max-width: 860px; } .fragen h2 { margin-bottom: 22px; } .fragen summary { cursor: pointer; list-style-position: outside; margin-left: 22px; } .fragen summary::marker { color: var(--schreibt); } .fragen h3 { display: inline; font-size: 1.2rem; font-weight: 600; } .fragen details p { color: var(--leise); margin: 10px 0 4px 22px; max-width: 68ch; }
+.fragen details { border-top: 1px solid var(--linie); padding: 16px 0; max-width: 56rem; } .fragen h2 { margin-bottom: 22px; } .fragen summary { cursor: pointer; list-style-position: outside; margin-left: 22px; } .fragen summary::marker { color: var(--schreibt); } .fragen h3 { display: inline; font-size: 1.2rem; font-weight: 600; } .fragen details p { color: var(--leise); margin: 10px 0 4px 22px; max-width: 68ch; }
 .schluss p:last-child { color: var(--leise); margin-top: 18px; }
 footer { margin-top: 90px; padding: 26px 0 50px; border-top: 1px solid var(--linie); color: var(--leise); font-size: .95rem; }
 
+/* Breite Monitore: das Video bleibt in der Spalte, sonst haengt alles schief nach rechts */
+@media (min-width: 1600px) { .held { width: 100%; grid-template-columns: minmax(0, 31rem) minmax(0, 1fr); } .bild video { border-radius: 16px; aspect-ratio: 16 / 9; } }
 @media (max-width: 900px) {
   .held { grid-template-columns: 1fr; gap: 32px; width: 100%; } .bild video { border-radius: 14px; aspect-ratio: 16 / 9; } .wahl { grid-template-columns: 1fr 1fr; }
   .mehr { grid-template-columns: 1fr; } .fragt ol { grid-template-columns: 1fr 1fr; }
