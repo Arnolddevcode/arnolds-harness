@@ -107,6 +107,7 @@ function seite(t) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(t.titel)}</title>
 <meta name="description" content="${e(t.kurz)}">
+<meta name="google-site-verification" content="iQnW2fyFVGNcYYcSa1ZohaG5ghiNbBiRX4GAi__L8dM">
 <link rel="canonical" href="${url}">
 <link rel="alternate" hreflang="en" href="${WEB}">
 <link rel="alternate" hreflang="de" href="${WEB}de/">
