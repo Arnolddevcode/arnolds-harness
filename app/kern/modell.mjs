@@ -18,11 +18,18 @@ function sauber(b) {
   if (b.type === 'bild') return bildBlock(b);
   const n = {};
   for (const k in b) if (k[0] !== '_') n[k] = b[k];
-  if (Array.isArray(n.content)) n.content = n.content.map(sauber);
+  if (Array.isArray(n.content)) { n.content = n.content.filter(b => !b._nurAnzeige).map(sauber); if (!n.content.length) n.content = [{ type: 'text', text: tx('(Bild von vorhin, nicht mehr geladen)') }]; }
   return n;
 }
 export const fuersModell = messages => messages.map(m => ({ role: m.role, content: typeof m.content === 'string' ? m.content : ohneRaus(m.content) }));
-function ohneRaus(l) { const n = l.filter(b => !b._raus).map(sauber); return n.length ? n : [{ type: 'text', text: '...' }]; }
+function ohneRaus(l) { const n = l.filter(b => !b._raus && !b._nurAnzeige).map(sauber); return n.length ? n : [{ type: 'text', text: '...' }]; }
+
+// Alte Werkzeug-Bilder beiseitelegen: Der Nutzer sieht sie weiter, das Modell bekommt nur die letzten. Nach einem Neuladen muss der Prozessor sonst jedes Bild
+// des Gespraechs neu lesen: 10 Bilder waren 100 Sekunden Stille und sahen aus wie ein Haenger (29.12.2026). Bilder des Nutzers bleiben immer. Ergebnis: Tokens, die frei werden
+export function bilderWeglegen(messages, behalten = 2) {
+  const l = messages.flatMap(m => m.role === 'user' && Array.isArray(m.content) ? m.content.filter(b => b.type === 'tool_result' && Array.isArray(b.content)).flatMap(b => b.content.filter(x => x.type === 'bild' && !x._nurAnzeige)) : []), gross = l.filter(b => !b._folge), bleibt = new Set(gross.slice(-behalten)), folgeAb = l.map(b => !!b._folge).lastIndexOf(false), weg = l.filter((b, i) => b._folge ? i < folgeAb : !bleibt.has(b));
+  for (const b of weg) b._nurAnzeige = true; return weg.reduce((n, b) => n + (b._folge ? 115 : 1050), 0);
+}
 
 export async function gesundheit(ms = 2500) {
   try { const r = await fetch(QWEN + '/health', { signal: AbortSignal.timeout(ms) }); return r.ok ? await r.json() : null; } catch { return null; }

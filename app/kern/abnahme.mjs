@@ -22,11 +22,22 @@ export function auftragText(messages, seit) {
 }
 // Text der Abnahme, oder null, wenn keine noetig ist. Wurde dabei etwas geaendert, folgt eine weitere Runde mit frischem Blick, bis nichts mehr
 // zu aendern war oder RUNDEN erreicht ist.
-export function abnahme(lauf, { letzter = '' } = {}) {
-  const g = lauf.gebaut;
-  if (!lauf.chat.ultra || (lauf.abnahmen || 0) >= RUNDEN || !lauf.seitAbnahme || !g || g.zeichen < AB_ZEICHEN || lauf.chat.denken === 'aus' || /\?\s*$/.test(letzter)) return null;
-  const auftrag = lauf.auftrag || auftragText(lauf.chat.messages, lauf.ab0 || 0); if (auftrag.length < 40) return null;
-  lauf.seitAbnahme = false; lauf.abnahmen = (lauf.abnahmen || 0) + 1;
+// gemessen: Vergleich eines Video-Nachbaus mit seiner Vorlage (videoNote). Unter SCHWELLE gibt es bis zu zwei Runden mehr, solange die Note steigt
+export const SCHWELLE = 7;
+export function abnahme(lauf, { letzter = '', gemessen = null } = {}) {
+  const g = lauf.gebaut, schlecht = gemessen && gemessen.note < SCHWELLE, steigt = schlecht && gemessen.note > (lauf.noteVorher ?? -1) + .15;
+  if (!lauf.chat.ultra || (lauf.abnahmen || 0) >= RUNDEN + (steigt ? 2 : 0) || !lauf.seitAbnahme || !g || g.zeichen < AB_ZEICHEN || lauf.chat.denken === 'aus' || /\?\s*$/.test(letzter)) return null;
+  // "weiter" nach einem Stopp oder Neustart ist kein Auftrag: Dann gilt, was der Nutzer im ganzen Gespraech wollte. Vorher fiel die Abnahme dadurch still aus (28.12.2026)
+  let auftrag = lauf.auftrag || auftragText(lauf.chat.messages, lauf.ab0 || 0); if (auftrag.length < 40) auftrag = auftragText([...(lauf.chat.archiv || []), ...lauf.chat.messages], 0); if (auftrag.length < 40) return null;
+  lauf.seitAbnahme = false; lauf.abnahmen = (lauf.abnahmen || 0) + 1; if (gemessen) lauf.noteVorher = gemessen.note;
+  if (schlecht) return tx`[Abnahme durch die App, Runde ${lauf.abnahmen}] Die App hat dein Video gegen die Vorlage gemessen. Es ist NICHT fertig.
+${gemessen.text}
+
+So gehst du vor:
+1. Ruf VideoCompare fuer dein Video auf und sieh dir die Bildpaare an. Schreib je Paar auf, was rechts zu sehen ist und links fehlt.
+2. Behebe den ERSTEN Punkt der Liste oben zuerst, er kostet am meisten. Steht dort KAMERA STEHT oder ZU LEER, reicht kein Nachstellen von Zahlen: Dann ist der Aufbau falsch. Lade Skill("edit") und baue die Szene raeumlich mit fahrender Kamera neu auf.
+3. Neu rendern, wieder VideoCompare. Die Note muss steigen. Steigt sie zweimal nicht, wechsle den Weg.
+4. Schreib dem Nutzer erst danach. Nenne ihm die gemessene Note ehrlich und was noch anders ist. Er sieht NUR diese eine Antwort, die Abnahme nicht erwaehnen.`;
   if (lauf.abnahmen > 1) return tx`[Abnahme durch die App, Runde ${lauf.abnahmen}] Du hast nachgebessert. Pruefe das Ergebnis jetzt noch einmal mit frischem Blick, als haette es jemand anders gemacht. ${g.sichtbar ? tx('Sieh dir neue Bilder an, auch aus anderen Blickwinkeln, zu anderen Zeitpunkten und in anderer Groesse. Vergleiche es in Gedanken mit der besten Arbeit, die du dir zu diesem Auftrag vorstellen kannst: Was fehlt noch, was wirkt billig, falsch gebaut oder unfertig?') : tx('Suche gezielt Faelle, die du noch nicht probiert hast, und fuehre sie aus.')} Lies noch einmal alle sichtbaren Texte: Ist ein erfundenes Wort, ein sinnloser Satz oder ein Tippfehler dabei? Haben die letzten Aenderungen etwas kaputt gemacht? Behebe, was du findest. Was du selbst leer, klein, dunkel, verdeckt oder einfach nennst, behebst du auch, statt es als akzeptabel zu begruenden. Schreib danach die Antwort an den Nutzer. Er sieht NUR diese eine Antwort, deine bisherigen Texte nicht: Sag kurz, was insgesamt entstanden ist, wo es liegt und was du nicht pruefen konntest. Keine Liste der letzten Aenderungen, keine Runden, die Abnahme nicht erwaehnen.`;
   return tx`[Abnahme durch die App, nicht vom Nutzer] Bevor du aufhoerst, pruefe dein Ergebnis gegen den Auftrag. Das war er, woertlich:
 <auftrag>

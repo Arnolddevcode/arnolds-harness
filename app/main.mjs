@@ -15,7 +15,7 @@ import * as O from './kern/optimieren.mjs';
 import * as EK from './kern/erkennen.mjs';
 import * as R from './kern/reparatur.mjs';
 import * as U from './kern/update.mjs';
-import { rueckgaengig, hintergrundBeenden, modellHaken, benutzen as werkzeugBenutzen } from './kern/werkzeuge.mjs';
+import { rueckgaengig, hintergrundBeenden, modellHaken, benutzen as werkzeugBenutzen, videoAnhang, VIDEO } from './kern/werkzeuge.mjs';
 import { browser, schnittstelle, kopplungscode } from './kern/browser.mjs';
 import { whatsapp } from './kern/whatsapp.mjs';
 import { anhang } from './kern/dateien.mjs';
@@ -265,7 +265,7 @@ modellHaken.seite = async (url, { breite = 1280, hoehe = 800, zeiten = [1], ziel
   const einfarbig = i => { const d = i.resize({ width: 200, quality: 'good' }).toBitmap(); let min = [255, 255, 255], max = [0, 0, 0]; for (let p = 0; p < d.length; p += 4) for (let c = 0; c < 3; c++) { min[c] = Math.min(min[c], d[p + c]); max[c] = Math.max(max[c], d[p + c]); } return max.every((v, c) => v - min[c] < 8); };
   try {
     w.webContents.setFrameRate(30); w.webContents.setAudioMuted(true); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-prevent-unload', e => e.preventDefault());
-    w.webContents.on('console-message', (e, stufe, text, zeile, quelle) => { const s = e.level ?? stufe, t = e.message ?? text, z = e.lineNumber ?? zeile, q = e.sourceId ?? quelle; if (s === 'error' || s === 3) merk(`${t}${z ? ` (${path.basename(String(q || '').split('?')[0])}:${z})` : ''}`); else if (s === 'info' || s === 1) { log.push(String(t).slice(0, 600)); if (log.length > 15) log.shift(); } });
+    w.webContents.on('console-message', (e, stufe, text, zeile, quelle) => { const s = e.level ?? stufe, t = e.message ?? text, z = e.lineNumber ?? zeile, q = e.sourceId ?? quelle; if (s === 'error' || s === 3) merk(`${t}${z ? ` (${path.basename(String(q || '').split('?')[0])}:${z})` : ''}`); else if (s === 'info' || s === 1) { log.push(String(t).slice(0, 2400)); if (log.length > 15) log.shift(); } });
     w.webContents.on('did-fail-load', (_, c, t, u, haupt) => { if (haupt && c !== -3) merk(`${t} (${c})`); }); w.webContents.on('render-process-gone', (_, d) => merk('Seite abgestuerzt: ' + d.reason));
     await Promise.race([w.loadURL(url).catch(() => {}), warte(20000)]); let t0 = Date.now(); fs.mkdirSync(ziel, { recursive: true }); const stempel = new Date().toTimeString().slice(0, 8).replaceAll(':', '');
     const foto = async () => { let i = await w.webContents.capturePage(); if (i.isEmpty()) throw new Error('leer'); return i.getSize().width === breite && i.getSize().height === hoehe ? i : i.resize({ width: breite, height: hoehe, quality: 'best' }); };
@@ -341,7 +341,7 @@ const rufe = {
   neu: o => A.ansicht(A.neu({ ordner: o?.ordner && einst.zuletzt.includes(o.ordner) ? o.ordner : null })),
   loeschen: async id => { const { response } = await dialog.showMessageBox(fenster, { type: 'warning', message: tx('Gespräch löschen?'), detail: tx('Verlauf, Bilder und Sicherungen dieses Gesprächs werden endgültig gelöscht. Dateien im Projektordner bleiben.'), buttons: [tx('Löschen'), tx('Abbrechen')], defaultId: 1, cancelId: 1, noLink: true }); if (response === 0) A.loeschen(id); return response === 0; },
   setzen: (id, w) => { const r = A.setzen(id, { titel: w.titel, modus: w.modus, denken: w.denken, ultra: w.ultra, modell: typeof w.modell === 'string' ? w.modell : undefined }); einstSpeichern(); return r; },
-  senden: async (id, d) => { if (O.stand.laeuft && brauchtStrata(id)) throw new Error(tx('Qwen wird gerade für diesen PC optimiert. Danach geht es weiter.')); if (brauchtStrata(id) && !server.an && !(await gesundheit())) return { art: 'server_aus' }; const dateien = await Promise.all((d.dateien || []).filter(p => typeof p === 'string' && fs.existsSync(p) && fs.statSync(p).isFile()).slice(0, 10).map(p => anhang(p, path.join(ANHAENGE, id)))); return A.senden(id, { text: String(d.text || ''), bilder: (d.bilder || []).filter(b => typeof b === 'string').slice(0, 6), dateien }); },
+  senden: async (id, d) => { if (O.stand.laeuft && brauchtStrata(id)) throw new Error(tx('Qwen wird gerade für diesen PC optimiert. Danach geht es weiter.')); if (brauchtStrata(id) && !server.an && !(await gesundheit())) return { art: 'server_aus' }; const dateien = await Promise.all((d.dateien || []).filter(p => typeof p === 'string' && fs.existsSync(p) && fs.statSync(p).isFile()).slice(0, 10).map(async p => ({ ...(await anhang(p, path.join(ANHAENGE, id))), bloecke: VIDEO.test(p) ? await videoAnhang(A.holen(id), p).catch(() => []) : [] }))); return A.senden(id, { text: String(d.text || ''), bilder: (d.bilder || []).filter(b => typeof b === 'string').slice(0, 6), dateien }); },
   weiter: async id => { if (O.stand.laeuft && brauchtStrata(id)) throw new Error(tx('Qwen wird gerade für diesen PC optimiert. Danach geht es weiter.')); if (brauchtStrata(id) && !(await gesundheit())) return { art: 'server_aus' }; A.weiter(id); },
   stoppen: id => A.stoppen(id),
   antworten: (id, frage, a) => A.antworten(id, frage, { ja: !!a.ja, merken: !!a.merken, text: String(a.text || ''), felder: Object.fromEntries(Object.entries(a.felder || {}).map(([k, v]) => [k, String(v)])) }),

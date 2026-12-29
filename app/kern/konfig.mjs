@@ -45,6 +45,7 @@ export const einstSichern = () => { try { fs.copyFileSync(einstDatei, SICHER); }
 export const STANDARD = { modus: 'mittel', denken: 'auto', ctx: '256k', tiefTrim: true, letzterOrdner: null, breite: 1180, hoehe: 800, waMeldung: 'weg', zuletzt: [],
   meldungen: true, onlydelOk: false, browserGefragt: false, aussehen: 'system', schrift: 100, sendenMit: 'enter', claudeMd: true, regeln: [], skillsAn: [], skillsAus: [], mcp: [], mail: [], suche: { art: 'exa', id: '' } };
 export const einst = Object.assign(structuredClone(STANDARD), einstLesen());
+if (!einst.autoStandard) { einst.denken = 'auto'; einst.autoStandard = true; }      // ab 1.6.1 einmalig fuer alle: neue Gespraeche beginnen mit Auto. Wer etwas anderes will, stellt es in den Einstellungen ein
 export function einstSpeichern() { schreibenJson(einstDatei, einst); }
 
 export function lesenJson(d, ersatz = {}) { try { return JSON.parse(fs.readFileSync(d, 'utf8')); } catch { return ersatz; } }
@@ -76,6 +77,8 @@ export function befehlGesperrt(befehl) {
   }
   return false;
 }
+// Datendateien haben Zeilen mit Millionen Zeichen (Base64, 3D-Modelle). Ein Blick auf den Anfang kostete 12.000 Tokens (29.12.2026): Von solchen Zeilen bleiben Anfang und Ende
+export const langeZeilen = (t, max = 2500) => { t = String(t ?? ''); return t.length <= max ? t : t.split('\n').map(z => z.length > max ? `${z.slice(0, 700)} [... ${z.length - 820} ...] ${z.slice(-120)}` : z).join('\n'); };
 export function kuerzen(t, max = 30000) {
   if (t.length <= max) return t;
   const k = Math.floor(max * 0.7), e = max - k;

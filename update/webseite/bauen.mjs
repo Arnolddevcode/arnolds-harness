@@ -1,6 +1,8 @@
 // node bauen.mjs   Baut die Webseite (GitHub Pages) auf Englisch und Deutsch nach update/repo/docs. Texte stehen unten in T, Aussehen in stil.css
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const hier = path.dirname(fileURLToPath(import.meta.url)), Z = path.join(hier, '..', 'repo', 'docs'), V = JSON.parse(fs.readFileSync(path.join(hier, '..', '..', 'app', 'package.json'), 'utf8')).version, TAG = new Date().toISOString().slice(0, 10);
+// Groesse des zuletzt gebauten Setups, damit die Angabe stimmt
+const MB = Math.round(fs.statSync(path.join(hier, '..', 'bau', `Arnolds-Harness-Setup-${V}.exe`)).size / 1e6);
 const WEB = 'https://arnolddevcode.github.io/arnolds-harness/', GH = 'https://github.com/Arnolddevcode/arnolds-harness', DL = GH + '/releases/latest/download/Arnolds-Harness-Setup.exe';
 const STAND = (await import('node:crypto')).createHash('sha1').update(['stil.css', 'seite.js'].map(f => fs.readFileSync(path.join(hier, f), 'utf8')).join('')).digest('hex').slice(0, 8);      // neue Fassung, neue Adresse: sonst zeigt der Browser bis zu 10 Minuten das alte Aussehen
 const e = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -12,7 +14,7 @@ const T = {
     kurz: 'Free, open-source AI agent harness that runs on your own graphics card. It codes, builds 3D scenes and games, browses and controls your PC. No account.',
     h1: 'A local AI agent for Windows that runs on your own graphics card',
     unter: 'Arnolds Harness reads and edits your files, runs commands, browses the web, controls your PC and builds things like the scenes on this page. It is free and open source. No account, no subscription, no message limit.',
-    laden: 'Download for Windows', ladenKlein: `Version ${V}, 108 MB. The model (36 to 44 GB) follows on first start.`, code: 'Source code on GitHub',
+    laden: 'Download for Windows', ladenKlein: `Version ${V}, ${MB} MB. The model (36 to 44 GB) follows on first start.`, code: 'Source code on GitHub',
     buehneTitel: 'One request, one result', buehneText: 'These are real results of the local model on a laptop with an RTX 5060 and 8 GB of graphics memory. The requests are shortened and translated.',
     pause: 'Pause video', weiter: 'Play video',
     szenen: [
@@ -21,6 +23,8 @@ const T = {
       ['street', 'Street', 'Build an animated 3D city scene with three houses, grass and details of your choice. Make it look as good as you can.', 'Built in 13 minutes'],
       ['station', 'Mountain station', 'Build a small mountain station on a winter evening in the snow, with a steam engine, two different carriages, a station clock and a dog that is waiting.', 'Built in 46 minutes']
     ],
+    editTitel: 'New: it rebuilds video edits', editText: 'Give it a video as a reference and say what should be different. The app measures cuts, camera moves, the beat and the things in the picture, and the model builds the edit from finished parts. One sentence is enough to improve it later. Measuring a new reference takes about 10 minutes.',
+    edit: 'A VW Passat as a line drawing with a running engine. The first full version took about 30 minutes, engine and ending followed after short requests of 10 and 6 minutes. The 3D model of the car was supplied, the choreography follows an edit by @gerxmmvp on TikTok.', comic: 'The same car in comic style, built in 7 minutes after a reference video. Everything moves to the beat.',
     mehrTitel: 'Games and films too', spiele: 'Breakout with five different figures and minigolf with five holes. The model wrote and tested both. A script plays them here.', film: 'A short Blender film with characters, and an ad with music. Both come out as a finished MP4.',
     tempoTitel: 'Up to 2.7 times as fast as before', tempoText: 'Both sides write at their real speed, measured on the RTX 5060 laptop: 38 tokens per second in version 1.5.6, 102 in version 1.6.0. Part of the gain comes from lifting a CPU limit in Windows.', nochmal: 'Run again',
     kannTitel: 'What it can do',
@@ -29,6 +33,7 @@ const T = {
       ['Browser', 'Has a browser of its own next to the chat and can also use your Edge, Chrome, Brave or Opera through an extension.'],
       ['PC control', 'Operates mouse and keyboard in any program. Esc stops it at once.'],
       ['3D, video, Blender', 'Comes with tested kits. The app measures each 3D scene and tells the model what floats, is hidden or gets cut off.'],
+      ['Video edits', 'Measures a reference video, rebuilds it with your own content and compares the result in numbers.'],
       ['Ultracode', 'For large tasks: it checks its result against your request up to three times and fixes what it finds.'],
       ['Your own models', 'Finds models in Ollama, LM Studio, llama.cpp, Jan, KoboldCpp and vLLM. Cloud models work with your own key.'],
       ['Skills and plugins', 'Uses skills from GitHub and skills.sh and connects services through the open standard MCP.']
@@ -48,7 +53,7 @@ const T = {
       ['Why does Windows warn me about the installer?', 'Because the installer has no purchased certificate. Choose “More info”, then “Run anyway”. The full source code is on GitHub, and updates are signed and checked before they are installed.']
     ],
     schlussTitel: 'Try it on your own PC', schluss: 'Something does not work or you have an idea? Open an issue on GitHub, in English or German.', fehler: 'Report a problem',
-    fuss: 'Free software under the MIT license. This page sets no cookies and loads nothing from other companies.', bildAlt: 'Animated 3D scene built by the local model: '
+    fuss: 'Free software under the MIT license. This page sets no cookies and loads nothing from other companies. VW and Passat are trademarks of Volkswagen, which has nothing to do with this project.', bildAlt: 'Animated 3D scene built by the local model: '
   },
   de: {
     lang: 'de', pfad: 'de/', andere: '../', andereName: 'English', andereLang: 'en',
@@ -56,7 +61,7 @@ const T = {
     kurz: 'Kostenloser KI-Agent, der auf deiner eigenen Grafikkarte läuft (ab 8 GB). Er programmiert, baut 3D-Szenen und Spiele, surft und bedient deinen PC. Ohne Konto.',
     h1: 'Ein lokaler KI-Agent für Windows, der auf deiner eigenen Grafikkarte läuft',
     unter: 'Arnolds Harness liest und ändert Dateien, führt Befehle aus, surft im Web, bedient deinen PC und baut Dinge wie die Szenen auf dieser Seite. Er ist kostenlos und quelloffen. Kein Konto, kein Abo, kein Nachrichtenlimit.',
-    laden: 'Für Windows herunterladen', ladenKlein: `Version ${V}, 108 MB. Das Modell (36 bis 44 GB) folgt beim ersten Start.`, code: 'Quellcode auf GitHub',
+    laden: 'Für Windows herunterladen', ladenKlein: `Version ${V}, ${MB} MB. Das Modell (36 bis 44 GB) folgt beim ersten Start.`, code: 'Quellcode auf GitHub',
     buehneTitel: 'Ein Auftrag, ein Ergebnis', buehneText: 'Das sind echte Ergebnisse des lokalen Modells auf einem Laptop mit RTX 5060 und 8 GB Grafikspeicher. Die Aufträge sind gekürzt.',
     pause: 'Video anhalten', weiter: 'Video abspielen',
     szenen: [
@@ -65,6 +70,8 @@ const T = {
       ['street', 'Straße', 'Baue eine animierte 3D-Stadtszene mit drei Häusern, Gras und Einzelheiten deiner Wahl. Mach sie so schön, wie du kannst.', 'Gebaut in 13 Minuten'],
       ['station', 'Bergbahnhof', 'Baue einen kleinen Bergbahnhof an einem Winterabend bei Schneefall, mit einer Dampflok, zwei verschiedenen Wagen, einer Bahnhofsuhr und einem Hund, der wartet.', 'Gebaut in 46 Minuten']
     ],
+    editTitel: 'Neu: Er baut Video-Edits nach', editText: 'Gib ihm ein Video als Vorlage und sag, was anders sein soll. Die App misst Schnitte, Kamerafahrten, Takt und die Dinge im Bild aus, und das Modell baut den Edit aus fertigen Bausteinen. Zum Verbessern genügt später ein Satz. Das Ausmessen einer neuen Vorlage dauert rund 10 Minuten.',
+    edit: 'Ein VW Passat als Strichzeichnung mit laufendem Motor. Die erste ganze Fassung dauerte rund 30 Minuten, Motor und Schluss kamen nach kurzen Nachfragen von 10 und 6 Minuten dazu. Das 3D-Modell des Autos war gegeben, die Choreografie folgt einem Edit von @gerxmmvp auf TikTok.', comic: 'Dasselbe Auto im Comic-Stil, in 7 Minuten nach einem Vorlage-Video gebaut. Alles bewegt sich im Takt.',
     mehrTitel: 'Auch Spiele und Filme', spiele: 'Breakout mit fünf verschiedenen Figuren und Minigolf mit fünf Bahnen. Das Modell hat beide geschrieben und getestet. Hier spielt ein Skript.', film: 'Ein kurzer Blender-Film mit Figuren und ein Werbespot mit Musik. Beide kommen als fertiges MP4 heraus.',
     tempoTitel: 'Bis zu 2,7-mal so schnell wie vorher', tempoText: 'Beide Seiten schreiben im echten Tempo, gemessen auf dem Laptop mit RTX 5060: 38 Tokens pro Sekunde in Version 1.5.6, 102 in Version 1.6.0. Ein Teil davon kommt daher, dass eine CPU-Bremse in Windows gelöst wurde.', nochmal: 'Noch einmal',
     kannTitel: 'Was er kann',
@@ -73,12 +80,13 @@ const T = {
       ['Browser', 'Hat einen eigenen Browser neben dem Chat und kann über eine Erweiterung auch dein Edge, Chrome, Brave oder Opera benutzen.'],
       ['PC-Steuerung', 'Bedient Maus und Tastatur in jedem Programm. Esc stoppt ihn sofort.'],
       ['3D, Video, Blender', 'Bringt getestete Baukästen mit. Die App vermisst jede 3D-Szene und sagt dem Modell, was schwebt, verdeckt oder abgeschnitten ist.'],
+      ['Video-Edits', 'Misst ein Vorlage-Video aus, baut es mit deinen eigenen Inhalten nach und vergleicht das Ergebnis in Zahlen.'],
       ['Ultracode', 'Für große Aufträge: Er prüft sein Ergebnis bis zu dreimal gegen deinen Auftrag und behebt, was er findet.'],
       ['Deine eigenen Modelle', 'Findet Modelle in Ollama, LM Studio, llama.cpp, Jan, KoboldCpp und vLLM. Cloud-Modelle gehen mit deinem eigenen Schlüssel.'],
       ['Skills und Plugins', 'Nutzt Skills von GitHub und skills.sh und verbindet Dienste über den offenen Standard MCP.']
     ],
     fragtTitel: 'Du bestimmst, was er allein darf', fragtText: 'Vier Stufen, von der Frage vor jeder Änderung bis zum freien Arbeiten. Auf jeder Stufe fragt er, bevor er auf Webseiten etwas kauft, abschickt oder löscht, außer in der höchsten Stufe auf Seiten von deinem eigenen PC.',
-    fragt: [['Immer fragen', 'Fragt vor jeder Änderung, jedem Befehl und jeder Webseite'], ['Mittel', 'Ändert Dateien im Projekt, fragt bei Befehlen und neuen Webseiten'], ['LAuto', 'Führt aus, was das Modell selbst als harmlos einstuft'], ['Onlydel', 'Fast alles läuft, er fragt, bevor mehreres gelöscht wird']],
+    fragt: [['Alles fragen', 'Fragt vor jeder Änderung, jedem Befehl und jeder Webseite'], ['Mittel', 'Ändert Dateien im Projekt, fragt bei Befehlen und neuen Webseiten'], ['LAuto', 'Führt aus, was das Modell selbst als harmlos einstuft'], ['Onlydel', 'Fast alles läuft, er fragt, bevor mehreres gelöscht wird']],
     pcTitel: 'Was dein PC braucht',
     pc: [['System', 'Windows 11'], ['Grafikkarte', 'NVIDIA RTX oder AMD Radeon ab RX 6000, ab 8 GB'], ['RAM', '24 GB'], ['Freier Speicherplatz', '52 bis 64 GB'], ['Getestet mit', 'Laptop mit RTX 5060, 8 GB, 24 GB RAM. AMD-Karten sind noch nicht getestet.']],
     fragenTitel: 'Fragen',
@@ -92,14 +100,14 @@ const T = {
       ['Warum warnt Windows vor dem Setup?', 'Weil das Setup kein gekauftes Zertifikat hat. Wähle „Weitere Informationen“ und dann „Trotzdem ausführen“. Der ganze Quellcode liegt auf GitHub, und Updates sind unterschrieben und werden vor dem Einspielen geprüft.']
     ],
     schlussTitel: 'Probier ihn auf deinem PC aus', schluss: 'Etwas klappt nicht, oder du hast eine Idee? Schreib es auf GitHub, auf Deutsch oder Englisch.', fehler: 'Problem melden',
-    fuss: 'Freie Software unter der MIT-Lizenz. Diese Seite setzt keine Cookies und lädt nichts von anderen Firmen.', bildAlt: 'Animierte 3D-Szene, gebaut vom lokalen Modell: '
+    fuss: 'Freie Software unter der MIT-Lizenz. Diese Seite setzt keine Cookies und lädt nichts von anderen Firmen. VW und Passat sind Marken von Volkswagen, das mit diesem Projekt nichts zu tun hat.', bildAlt: 'Animierte 3D-Szene, gebaut vom lokalen Modell: '
   }
 };
 const LOGO = '<svg viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="56" fill="#f2b84b"/><path fill="#14232a" fill-rule="evenodd" d="M158 50H214V206H168V180H124L105 206H52ZM168 106 136 152H168ZM66 84H120L111 97H66ZM40 116H97L88 129H40Z"/></svg>';
 
 function seite(t) {
   const w = t.pfad ? '../' : '', url = WEB + t.pfad, bild = WEB + 'medien/vorschau.png', video = (n, alt, extra = '') => `<video ${extra} muted loop playsinline preload="none" poster="${w}medien/${n}.jpg" aria-label="${e(alt)}"><source src="${w}medien/${n}.mp4" type="video/mp4"></video>`;
-  const daten = [{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Arnolds Harness', alternateName: 'Arnolds Harness local AI agent', description: t.kurz, url, image: bild, applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows 11', softwareVersion: V, downloadUrl: DL, fileSize: '108 MB', license: 'https://opensource.org/license/mit', inLanguage: ['en', 'de'], isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' }, author: { '@type': 'Person', name: 'Arnolddev', url: 'https://github.com/Arnolddevcode' }, sameAs: [GH] },
+  const daten = [{ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Arnolds Harness', alternateName: 'Arnolds Harness local AI agent', description: t.kurz, url, image: bild, applicationCategory: 'DeveloperApplication', operatingSystem: 'Windows 11', softwareVersion: V, downloadUrl: DL, fileSize: MB + ' MB', license: 'https://opensource.org/license/mit', inLanguage: ['en', 'de'], isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' }, author: { '@type': 'Person', name: 'Arnolddev', url: 'https://github.com/Arnolddevcode' }, sameAs: [GH] },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: t.fragen.map(([f, a]) => ({ '@type': 'Question', name: f, acceptedAnswer: { '@type': 'Answer', text: a } })) }];
   return `<!doctype html>
 <html lang="${t.lang}">
@@ -140,6 +148,10 @@ function seite(t) {
 </section>
 <section class="auftraege" aria-labelledby="b"><h2 id="b">${e(t.buehneTitel)}</h2><p>${e(t.buehneText)}</p>
 <div class="wahl">${t.szenen.map(([n, name, text, zeit], i) => `<button type="button" class="auftrag" data-n="${w}medien/${n}" data-alt="${e(t.bildAlt + name)}" aria-pressed="${!i}"><b>${e(name)}</b><span>${e(text)}</span>${zeit ? `<i>${e(zeit)}</i>` : ''}</button>`).join('\n')}</div>
+</section>
+<section class="edits" aria-labelledby="e"><h2 id="e">${e(t.editTitel)}</h2><p>${e(t.editText)}</p>
+<figure>${video('edit', t.edit, 'data-still')}<figcaption>${e(t.edit)}</figcaption></figure>
+<figure>${video('comic', t.comic, 'data-still')}<figcaption>${e(t.comic)}</figcaption></figure>
 </section>
 <section class="mehr" aria-labelledby="m"><h2 id="m">${e(t.mehrTitel)}</h2>
 <figure class="spiele">${video('games', t.spiele, 'data-still')}<figcaption>${e(t.spiele)}</figcaption></figure>

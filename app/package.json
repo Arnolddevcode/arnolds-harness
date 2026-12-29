@@ -1,7 +1,7 @@
 {
   "name": "qwen-lokal",
   "productName": "Arnolds Harness",
-  "version": "1.6.0",
+  "version": "1.6.5",
   "description": "AI agent that runs entirely on your own PC",
   "author": "Arnolddev",
   "repository": "github:Arnolddevcode/arnolds-harness",
@@ -11,7 +11,7 @@
   "main": "main.mjs",
   "scripts": {
     "start": "node marke.mjs && electron .",
-    "test": "node test/bausteine.test.mjs && node test/syntax.test.mjs && node test/erkennen.test.mjs && node test/hardware.test.mjs && node test/update.test.mjs && node test/erweitert.test.mjs && node test/reparatur.test.mjs && node test/film.test.mjs && node test/update-ablauf.test.mjs && node test/sprache.test.mjs",
+    "test": "node test/bausteine.test.mjs && node test/syntax.test.mjs && node test/erkennen.test.mjs && node test/hardware.test.mjs && node test/update.test.mjs && node test/erweitert.test.mjs && node test/reparatur.test.mjs && node test/film.test.mjs && node test/form.test.mjs && node test/zuege.test.mjs && node test/schnellstart.test.mjs && node test/update-ablauf.test.mjs && node test/sprache.test.mjs",
     "setup": "node ../hand/bauen.mjs dist/hand.exe && node ../browser-erweiterung/firefox.mjs && electron-builder --win"
   },
   "dependencies": {
@@ -72,6 +72,10 @@
         "filter": [
           "hand.exe"
         ]
+      },
+      {
+        "from": "../tiefe",
+        "to": "tiefe"
       },
       {
         "from": "../update/repo/LICENSE",

@@ -5,12 +5,15 @@ description: Ein Bild, Foto oder Screenshot nachbauen (Referenzbild, Vorlage, "1
 # Recreating a reference image
 
 You see well but you misjudge your own result. So: MEASURE with the tools, calculate the camera, use the ready-made parts, and trust the measured score, not your feeling.
-Never embed, load or trace the reference image itself in the result. That is not a recreation.
+Never embed or load the reference picture itself in the result. That is not a recreation. Its shapes come from `ImageParts`: separate parts that you can move, recolor, leave out and replace.
 
 ## 1. Look and measure
 1. Look at the image. Write down in your notes: viewpoint (which corner is closest, camera height), main object with its characteristic shapes, light sources with color and position, ground, background, mood.
 2. `ImageMeasure(bild, objekte)` with 8 to 14 objects in English: the main object as a whole, 5 to 7 of its details that are far apart (left tail light, right tail light, license plate, rear left wheel, front left wheel, left side mirror), and the most important background items (red neon sign on the right wall, white lit sign, street lamp). Keep this list, you need it unchanged for every comparison.
-3. Photo of a three-dimensional scene: build it in 3D. Flat graphic, logo or screenshot of an interface: build it in HTML/CSS/SVG and use the measured positions directly as percentages.
+3. Decide what it is:
+   - **Flat picture** (graphic, technical drawing, chart, comic, poster, interface): do not measure objects and do not draw by hand. Call `ImageParts(bild)`, include the file, write the page at once with `TEILE.svg({...})`, pass the texts you can read in the second picture, drop watermarks with `ohne`. Then `Screenshot`, `ImageCompare`, and fix only what differs. A distorted or unwanted spot: clear it with `weg: [[left, top, right, bottom]]` and write clean text there with `neu: [{ text, kasten }]`, taking the box from the parts list, never by eye. If the score drops after a change, take the change back. This takes a few minutes, not twenty.
+   - **Spatial scene with a small camera move** (parallax, slow push in, slight pan): `ImageParts(bild)`, then `TEILE.film(svg, { dauer, x, y, nah })`. The parts know their depth, near things move more, the ground tilts correctly. Do not rebuild it in Three.js, that takes far longer and looks worse.
+   - **Three-dimensional scene that the camera moves around, or that has to look like a real render** (photo, room, street): build it in 3D. `ImageDepth(bild, objekte)` tells you what is in front, what is behind, what stands on the ground and where the ground starts. Flat things in the scene (signs, prints, screens) come from `ImageParts`.
 
 ## 2. Ready-made parts (Three.js)
 The file `bausteine.js` in this skill's folder contains tested parts. Do not retype them. Write index.html with the line `/*BAUSTEINE*/` at the start of your script, then insert the file once with PowerShell (adjust the two paths):

@@ -11,7 +11,7 @@ import { STEUERT } from './computer.mjs';
 // Das Python der Engine ist immer dabei, sobald ein Modell eingerichtet ist
 export const MODI = ['fragen', 'mittel', 'lauto', 'onlydel'];
 
-const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'ImageMeasure', 'Screenshot', 'VideoRecord', 'VideoView',
+const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'ImageMeasure', 'ImageDepth', 'Screenshot', 'VideoRecord', 'VideoView', 'VideoMeasure', 'VideoCompare', 'VideoRechnen', 'ImageTrace',
   'BrowserTabs', 'BrowserRead', 'BrowserScroll', 'BrowserScreenshot', 'BrowserClose']);
 const GEHEIM = /(\\|\/)(\.ssh|\.aws|\.gnupg|anmeldung)(\\|\/)|(\\|\/)(\.env(\.[^\\/]*)?|creds\.json|token\.txt|tresor\.json|id_(rsa|ed25519)[^\\/]*|login data|cookies|\.credentials\.json)$/i;
 const KAUF = /(kauf|bestell|bezahl|zahlung|\bpay\b|\bbuy\b|checkout|purchase|\border\b|abonn|subscribe|überweis|ueberweis|transfer|löschen|loeschen|\bdelete\b|\bremove\b|entfernen|senden|\bsend\b|absenden|veröffentlich|posten|\bpost\b|publish|teilen|\bshare\b|konto schließen)/i;
@@ -98,7 +98,7 @@ export async function pruefen(chat, name, input, info = {}) {
     if (datei && imOrdner(datei, chat.ordner)) return { e: 'allow' };
     if (name === 'PowerShell' && nurLesend(input.command || '')) return { e: 'allow' };
     if (r === 'erlauben' && name !== 'PowerShell') return { e: 'allow' };
-    if (name === 'ReferenceImages') return { e: 'allow' };
+    if (name === 'ReferenceImages' || name === 'MeasureShape') return { e: 'allow' };
     if ((name === 'WebFetch' || name === 'BrowserOpen') && (lokal(host(input.url)) || chat.erlaubt?.includes('web:' + host(input.url)))) return { e: 'allow' };
     return (await hook(chat, name, input, 'auto')) || { e: 'ask', grund: tx('Keine Entscheidung der Prüfung.') };
   }
@@ -121,6 +121,6 @@ export async function pruefen(chat, name, input, info = {}) {
     if (mittel && lokal(h)) return { e: 'allow' };
     return ask(tx`Webseite ${h} öffnen.`, mittel && h ? 'web:' + h : null);
   }
-  if (name === 'ReferenceImages') return ask(tx('Bilder aus der Bing-Bildersuche laden.'), mittel ? 'referenzen' : null);
+  if (name === 'ReferenceImages' || name === 'MeasureShape') return ask(tx('Bilder aus der Bing-Bildersuche laden.'), mittel ? 'referenzen' : null);
   return ask(tx('Unbekanntes Werkzeug.'));
 }

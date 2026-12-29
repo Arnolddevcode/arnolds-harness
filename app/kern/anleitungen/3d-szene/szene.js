@@ -315,3 +315,6 @@ void main(){vec3 c=texture2D(b,u).rgb*e;c+=(texture2D(k0,u).rgb*.12+texture2D(k1
 }
 w.Szene = Szene;
 })(window);
+
+// Kurzname fuer eigene Zeilen: new T.Group() geht damit ohne weitere Angabe
+if (!("T" in window)) window.T = window.THREE;

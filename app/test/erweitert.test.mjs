@@ -58,6 +58,7 @@ ok('Abnahme: nur in Ultracode, nur nach groesserer Arbeit, mit dem Auftrag im Wo
   const ohne = l => { l.chat.ultra = false; return l; }, l = lauf(5000), t = abnahme(l, {}); if (!t.includes(auftrag) || t.includes('laengst erledigt')) throw new Error('Auftrag falsch');
   gleich([abnahme(l, {}), abnahme(lauf(200), {}), abnahme(ohne(lauf(5000)), {}), abnahme(lauf(5000), { letzter: 'Welche Farbe willst du?' })], [null, null, null, null]);
   const aendern = x => merken(x, { name: 'Edit', input: { file_path: 'a.html', new_string: 'y' } }, false); aendern(l); if (!/Runde 2/.test(abnahme(l, {}))) throw new Error('Runde 2 fehlt'); aendern(l); abnahme(l, {}); aendern(l); gleich(abnahme(l, {}), null);
+  { const w = lauf(5000); w.chat.archiv = [nutzer(auftrag)]; w.chat.messages = [{ role: 'assistant', content: [{ type: 'text', text: 'halb' }] }, nutzer('weiter')]; w.ab0 = 1; delete w.auftrag; const r = abnahme(w, {}); if (!r || !r.includes(auftrag)) throw new Error('Nach "weiter" faellt die Abnahme aus'); const k = lauf(5000); k.chat.messages = [nutzer('hallo')]; k.chat.archiv = []; k.ab0 = 0; delete k.auftrag; if (abnahme(k, {}) !== null) throw new Error('Kurzer Gruss loest eine Abnahme aus'); }
   const f = { chat: { denken: 'high', ultra: true, messages: [nutzer(auftrag)] }, ab0: 0 }; merken(f, { name: 'Write', input: { content: 'x'.repeat(9000) } }, true); gleich(abnahme(f, {}), null);
 });
 ok('Bild vermessen: dieselbe Stelle zweimal, Farbstich', () => {

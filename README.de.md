@@ -1,4 +1,4 @@
-<p align="center"><img src="images/banner-1.6.0-de.png" alt="Arnolds Harness 1.6.0. Bis zu 2,7-mal so schnell. Läuft komplett auf deinem PC."></p>
+<p align="center"><img src="images/banner-1.6.5-de.png" alt="Arnolds Harness 1.6.5. Baut deine Video-Edits nach. Läuft komplett auf deinem PC."></p>
 
 <p align="center">
 <a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=Version&color=f2b84b&labelColor=14232a" alt="Version"></a>
@@ -18,6 +18,27 @@
 
 <p align="center"><b>Je ein Auftrag. Gebaut von einem lokalen Modell auf einem Laptop mit 8 GB Grafikspeicher.</b><br>Das Café dauerte 33 Minuten, der Bahnhof 46. Beide nutzen den 3D-Baukasten aus 1.6.0: Er vermisst die Szene und sagt dem Modell, was schwebt, verdeckt oder abgeschnitten ist.</p>
 
+## Neu in 1.6.5: Er baut Video-Edits nach
+
+Gib dem Modell ein Video als Vorlage und sag, was anders sein soll, zum Beispiel ein anderes Auto. Die App misst die Vorlage aus und gibt dem Modell fertige Bausteine. Das Modell setzt sie zusammen, vergleicht sein Ergebnis in Zahlen mit der Vorlage und nimmt das fertige MP4 auf.
+
+<p align="center"><img src="images/edit.gif" width="43%" alt="Weiße Strichzeichnung eines VW Passat: Ein Messring zeichnet sich um das Logo, die Karosserie schwebt über dem Fahrwerk, ein Motor läuft, und am Ende taucht das Bild ins Logo ein"> <img src="images/comic.gif" width="54%" alt="VW Passat im Comic-Stil, der im Takt vor drehenden Strahlen wippt, umkreist von Lenkrad, Warndreieck und Blitz"></p>
+
+<p align="center"><b>Beide Edits hat das lokale Modell auf demselben Laptop mit 8 GB gebaut.</b><br>Links: Die erste ganze Fassung dauerte rund 30 Minuten. Motor und Schluss kamen nach kurzen Nachfragen dazu, etwa 10 und 6 Minuten. Rechts: 7 Minuten.<br><sub>Das Ausmessen einer neuen Vorlage kommt dazu, rund 10 Minuten, einmal je Video. Das 3D-Modell des Autos war gegeben. Die Choreografie folgt vorhandenen TikTok-Edits, der linke stammt von @gerxmmvp.</sub></p>
+
+**Der Motor läuft wirklich.** Kolben, Kurbelwelle, Ventile und Drosselklappen bewegen sich zusammen, aus einer einzigen Codezeile. Das Modell wählt nur Bauart, Zylinderzahl und Zeiten.
+
+<p align="center"><img src="images/engine.gif" width="640" alt="Schnittzeichnung eines laufenden Vierzylinders, daneben vier Drosselklappen, eine Kurve mit wanderndem Punkt und ein Balken, der sich füllt"></p>
+
+| | Was die App tut, damit ein kleines Modell das schafft |
+|---|---|
+| **Misst die Vorlage aus** | Schnitte, Kamerafahrten, Takt, Farben und zu den Dingen im Bild Ort, Größe, Anfang und Ende. Auch schnelle Zooms, Messringe und Endlosschleifen erkennt sie |
+| **Gibt fertige Bausteine** | Räume mit fahrender Kamera, laufende Motoren, Ringe, Kurven, kreisende Symbole, Maßlinien, Zooms. Zwei Baukästen: weiße Strichzeichnung und bunter Comic-Stil |
+| **Baut in Etappen** | Szene für Szene, und jede bekommt eine Note, bevor die nächste beginnt |
+| **Verbessert auf einen Satz hin** | „Im Intro fehlt der Ring“ genügt. Die App vergleicht den Edit selbst mit der Vorlage und nennt die genaue Zeile |
+
+Die Note sagt, wie gut die gemessenen Werte passen, nicht wie schön das Ergebnis ist. Erprobt ist das bisher an zwei Vorlagen, und kleine Beschriftungen und Verbindungslinien fehlen noch manchmal.
+
 ## Das baut er
 
 **Spiele, die er selbst schreibt und testet.** Breakout mit fünf verschiedenen Figuren und Minigolf mit fünf Bahnen, jeweils eine einzige HTML-Datei. In der Aufnahme spielt ein Skript.
@@ -30,7 +51,7 @@
 
 **Derselbe Auftrag, eine Version Unterschied.** Links 1.5.6, rechts 1.6.0 mit Prüfrunden, wie sie jetzt Ultracode macht.
 
-![Links eine fast leere Wiese, rechts eine Straße mit Häusern, Autos, Menschen und dichtem Gras](images/before-after.png)
+![Links eine Straße mit einfachen, klotzigen Häusern und flachem Gras, rechts eine Straße mit genaueren Häusern, Autos, Menschen und dichtem Gras](images/before-after.png)
 
 ## Schnell auf Hardware, die du schon hast
 
@@ -43,13 +64,14 @@ Beide Seiten laufen im echten Tempo, gemessen auf einem Laptop mit RTX 5060:
 | **2,7-mal** | so schnell beim Schreiben wie Version 1.5.6 (38 auf 102 Tokens pro Sekunde). Ein Teil davon kommt daher, dass eine CPU-Bremse in Windows gelöst wurde |
 | **314.857 Tokens** | am Stück gelesen, mit 512K Kontext. Alle drei versteckten Angaben gefunden |
 | **95 von 100 Punkten** | in unserem eigenen Test mit Prüflisten: zwei Spiele, zwei 3D-Szenen und ein Dienstplaner. Claude Sonnet kam auf 100, und seine Szenen sehen noch besser aus. Ein Lauf je Aufgabe |
+| **Modellstart** | Rund 25 statt 35 Sekunden auf dem Laptop mit RTX 5060 und 128K Kontext, gemessen ab dem zweiten Start. Nach einem Update oder einer geänderten Einstellung nimmt die App einmal den gründlichen Weg, etwa 30 Sekunden |
 | **0** | Gespräche gehen an einen KI-Anbieter, außer du wählst selbst ein Cloud-Modell |
 
 ## Was es ist
 
-Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, surft im eingebauten Browser, bedient Maus und Tastatur und sieht sich Bilder an. Das Sprachmodell rechnet dabei auf deiner eigenen Grafikkarte. Du brauchst kein Konto und keinen KI-Anbieter. Wenn du willst, nimmst du auch andere Modelle, lokal oder aus der Cloud. Die App spricht Deutsch und Englisch und fragt beim ersten Start danach.
+Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, surft im eingebauten Browser, bedient Maus und Tastatur und sieht sich Bilder und Videos an. Das Sprachmodell rechnet dabei auf deiner eigenen Grafikkarte. Du brauchst kein Konto und keinen KI-Anbieter. Wenn du willst, nimmst du auch andere Modelle, lokal oder aus der Cloud. Die App spricht Deutsch und Englisch und fragt beim ersten Start danach.
 
-![Das Modell hat einem kleinen Spiel eine Pause-Taste gegeben und fragt vor einem Befehl](images/approval.png)
+<p align="center"><img src="images/approval.png" width="640" alt="Das Modell hat einem kleinen Spiel eine Pause-Taste gegeben und fragt vor einem Befehl"></p>
 
 ## Was er kann
 
@@ -57,8 +79,11 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, sur
 |---|---|
 | **Dateien und Befehle** | Projekte lesen, ändern und testen. Von geänderten Dateien legt er vorher eine Sicherung an |
 | **Ultracode** | Ein Schalter für große, schwere Aufgaben: Er denkt in mehreren Runden nach, geht dann deinen Auftrag Punkt für Punkt am fertigen Ergebnis durch und bessert nach, in bis zu drei Runden. Dauert deutlich länger |
-| **Fachwissen dabei** | Mitgelieferte Anleitungen für 3D-Szenen und Webseiten, die das Modell bei Bedarf selbst lädt |
+| **Fachwissen dabei** | Mitgelieferte Anleitungen für 3D-Szenen, Webseiten, Videos, Video-Edits, Blender-Clips und nachgebaute Bilder. Die App wählt die passende selbst |
 | **Baut Bilder nach** | Gib ihm ein Foto oder einen Screenshot, und er baut es in HTML, Three.js oder Blender nach. Er misst Lage, Größe und Farbe jedes Gegenstands, berechnet daraus die Kamera und vergleicht sein Ergebnis in Zahlen mit dem Original. Heraus kommt eine selbst gebaute Szene, kein Foto |
+| **Baut Video-Edits nach** | Misst ein Video aus und baut es mit deinem eigenen Auto, Logo, Text oder Produkt nach, auf Wunsch mit der Musik der Vorlage. Siehe [Neu in 1.6.5](#neu-in-165-er-baut-video-edits-nach) |
+| **Sieht sich Videos an** | Zieh ein Video hinein oder nenn eine Datei: Das Modell bekommt die Bilder mit genauen Zeiten und kann es beschreiben, prüfen oder vergleichen |
+| **Misst Bilder aus** | Zerlegt ein Bild in Flächen, Linien und Texte, schätzt die Tiefe und zeichnet Umrisse nach. Alles auf deinem PC |
 | **Macht Videos** | Werbung, Erklärvideos, Trailer und Hochkant-Clips als fertiges MP4 mit Musik. Er baut die Szenen selbst, nimmt sie Bild für Bild auf, sieht sich das Ergebnis an und bessert nach. Ein Video von 20 bis 30 Sekunden dauerte auf einem Laptop mit RTX 5060 etwa 15 bis 25 Minuten |
 | **Animierte Blender-Clips** | Kurzfilme mit Figuren, die laufen, schauen, greifen und springen, mit Kamerafahrt, Licht und fertigem MP4. Dafür muss [Blender](https://www.blender.org) installiert sein. Während Blender rendert, entlädt sich das Modell |
 | **Eingebauter Browser** | Ein Browser rechts neben dem Chat (Strg+B). Dort öffnet, liest, klickt und füllt das Modell Seiten. Anmeldungen bleiben, in einem eigenen Profil |
@@ -179,11 +204,12 @@ npm install
 npm start
 ```
 
-`npm test` prüft Modellauswahl, Updates, Freigaben, Skills, Plugins, erweiterte Einstellungen und Übersetzungen. `npm run setup` baut das Setup.
+`npm test` prüft Modellauswahl, Updates, Freigaben, Skills, Plugins, erweiterte Einstellungen, das Ausmessen von Videos und Übersetzungen. `npm run setup` baut das Setup. Das Tiefenmodell für Bilder (42 MB) kommt nur mit dem Setup. Ohne es geht alles andere.
 
 | Ordner | Inhalt |
 |---|---|
 | `app\main.mjs`, `app\kern` | Agent, Werkzeuge, Freigaben, Plugins, Updates |
+| `app\kern\anleitungen` | Mitgelieferte Anleitungen und Baukästen. `edit\raumfilm.js` zeichnet Edits mit fahrender Kamera, `edit\flachfilm.js` Comic-Edits |
 | `app\ui` | Oberfläche, ohne Framework |
 | `app\ui\en.js`, `app\kern\en.mjs` | Englische Texte. Der deutsche Text im Code ist der Schlüssel |
 | `app\kern\anbieter.mjs`, `app\kern\fremd.mjs` | Andere Modelle (OpenAI-kompatibel und Anthropic) |
@@ -211,3 +237,8 @@ Arnolds Harness steht unter der [MIT-Lizenz](LICENSE). Gebaut von [Arnolddev](ht
 | [Electron](https://www.electronjs.org) | MIT | App-Gerüst |
 | [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), [ImapFlow](https://imapflow.com), [mailparser](https://nodemailer.com/extras/mailparser), [ws](https://github.com/websockets/ws) | MIT | Plugins, E-Mail, Verbindung zum Browser |
 | [PDF.js](https://mozilla.github.io/pdf.js/) | Apache 2.0 | PDF lesen |
+| [three.js](https://threejs.org) | MIT | 3D-Zeichnung in den Baukästen |
+| [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) | Apache 2.0 | Tiefe in Bildern, liegt im Setup |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | MIT | Rechnet das Tiefenmodell |
+
+Volkswagen, VW und Passat sind Marken ihres Inhabers. Die Edits auf dieser Seite sind Fan-Beispiele und haben nichts mit Volkswagen zu tun.

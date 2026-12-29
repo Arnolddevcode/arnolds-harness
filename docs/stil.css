@@ -40,6 +40,7 @@ section.auftraege { margin-top: clamp(36px, 4vw, 60px); } .auftraege > p { color
 .auftrag:hover { border-color: var(--liest); } .auftrag[aria-pressed=true] { border-color: var(--schreibt); color: var(--text); cursor: default; }
 .halt { position: absolute; right: 14px; bottom: 14px; font: 600 .9rem var(--din); color: var(--text); background: #0f1c22d9; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; } .halt:hover { background: var(--flaeche); }
 
+.edits { display: grid; grid-template-columns: 1fr 1.25fr; gap: 24px 36px; align-items: start; } .edits h2, .edits > p { grid-column: 1 / -1; } .edits > p { color: var(--leise); max-width: 66ch; margin-top: -10px; } .edits video { width: 100%; display: block; }
 .mehr { display: grid; grid-template-columns: 1.15fr 1fr; gap: 28px 36px; } .mehr h2 { grid-column: 1 / -1; }
 figure video { border-radius: 10px; } figcaption { color: var(--leise); margin-top: 14px; max-width: 58ch; } .filme div { display: grid; gap: 12px; } .filme video { aspect-ratio: 16 / 7.6; object-fit: cover; }
 
@@ -64,7 +65,7 @@ footer { margin-top: 90px; padding: 26px 0 50px; border-top: 1px solid var(--lin
 @media (min-width: 1600px) { .held { width: 100%; grid-template-columns: minmax(0, 31rem) minmax(0, 1fr); } .bild video { border-radius: 16px; aspect-ratio: 16 / 9; } }
 @media (max-width: 900px) {
   .held { grid-template-columns: 1fr; gap: 32px; width: 100%; } .bild video { border-radius: 14px; aspect-ratio: 16 / 9; } .wahl { grid-template-columns: 1fr 1fr; }
-  .mehr { grid-template-columns: 1fr; } .fragt ol { grid-template-columns: 1fr 1fr; }
+  .mehr, .edits { grid-template-columns: 1fr; } .fragt ol { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 620px) {
   .wahl { grid-template-columns: 1fr; gap: 0; } .auftrag { border-top: 0; border-left: 4px solid var(--linie); padding: 10px 0 10px 16px; } .auftrag:not([aria-pressed=true]) span, .auftrag:not([aria-pressed=true]) i { display: none; }

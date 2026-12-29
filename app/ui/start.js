@@ -13,40 +13,31 @@ function flaeche(b, malen) {
 }
 const din = (x, g, dick = 600) => { x.font = `${dick} ${g}px Bahnschrift, "Segoe UI", sans-serif`; try { x.fontStretch = 'semi-condensed'; } catch {} };
 
-// ---------- Neu in 1.6.0 ----------
-const CODE = `export function plan(tasks, now = Date.now()) {\n  const open = tasks.filter(t => !t.done);\n  open.sort((a, b) => a.due - b.due || b.weight - a.weight);\n  const day = 86_400_000, result = [];\n  let time = now;\n  for (const task of open) {\n    const start = Math.max(time, task.from ?? now);\n    const end = start + task.minutes * 60_000;\n    if (end > task.due + day) {\n      result.push({ ...task, late: true });\n      continue;\n    }\n    result.push({ ...task, start, end });\n    time = end + 5 * 60_000;\n  }\n  return result;\n}\n\nexport const free = (list, from, to) =>\n  list.reduce((sum, t) => sum - (t.end - t.start), to - from);\n\n`.repeat(6);
-// Beide Versionen schreiben denselben Text im echten Tempo ihrer Messung (Testlaptop mit RTX 5060)
-const TEMPO = [['1.5.6', 38], ['1.6.0', 102]];
-function rennen(b) {
-  const runde = 7.5; return flaeche(b, (x, w, h, t) => {
-    if (ruhig()) t = 5; const u = t % runde, sp = w / 2, zeile = 15.5, weg = u > runde - .4 ? (runde - u) / .4 : 1; TEMPO.forEach(([v, tps], i) => {
-      const l = i * sp, z = CODE.slice(0, Math.floor(klemm(u - .4, 0, 9) * tps * 3.4)).split('\n'), hoch = h - 74, platz = Math.floor(hoch / zeile), ab = Math.max(0, z.length - platz); if (i) { x.fillStyle = farbe('--flaeche'); x.fillRect(l, 0, sp, h); }
-      x.globalAlpha = weg; x.save(); x.beginPath(); x.rect(l, 14, sp - 18, hoch); x.clip(); x.font = '11.5px "Cascadia Mono", Consolas, monospace'; x.textAlign = 'left'; x.fillStyle = i ? farbe('--text') : farbe('--leise'); z.slice(ab).forEach((q, n) => x.fillText(q, l + 22, 26 + n * zeile)); const letzte = z.at(-1), y = 26 + (z.length - 1 - ab) * zeile; x.fillStyle = farbe('--schreibt'); x.fillRect(l + 23 + x.measureText(letzte).width, y - 9, 6, 12); x.restore();
-      din(x, 15); x.fillStyle = farbe('--leise'); x.fillText(v, l + 22, h - 20); din(x, 30); x.textAlign = 'right'; x.fillStyle = i ? farbe('--schreibt') : farbe('--leise'); x.fillText(Math.round(tps * raus((u - .4) / .8)), l + sp - 74, h - 17); din(x, 15); x.fillText('tok/s', l + sp - 24, h - 20); x.textAlign = 'left';
-      const n = 26; for (let j = 0; j < n; j++) { x.globalAlpha = weg * (.3 + .7 * j / n); x.fillRect(l + 74 + j * 6, h - 16 - (2 + 24 * tps / 130 * (.7 + .3 * Math.sin(t * 9 + j * 1.3)) * klemm((u - .4) * 4 - (n - j) * .02)), 4, 2 + 24 * tps / 130 * (.7 + .3 * Math.sin(t * 9 + j * 1.3)) * klemm((u - .4) * 4 - (n - j) * .02)); } x.globalAlpha = 1;
-    });
+// ---------- Neu in 1.6.5 ----------
+const bild = (datei, text) => b => { const i = k.el('img', 'voll'); i.src = 'neues/' + datei; i.alt = text; b.append(i); };
+// Vermessen: Ein Ring zeichnet sich um ein Ding, Masslinien und Zahlen folgen
+function messen(b) {
+  return flaeche(b, (x, w, h, t) => {
+    if (ruhig()) t = 4; const u = t % 7, weg = u > 6.5 ? (7 - u) / .5 : 1, mx = w * .36, my = h * .5, r = h * .3, p = raus((u - .3) / 1.4), W = i => (-135 + i) * Math.PI / 180; x.globalAlpha = weg; x.lineCap = 'round';
+    x.strokeStyle = farbe('--text'); x.lineWidth = 2; x.globalAlpha = weg * klemm(u * 3); x.beginPath(); x.moveTo(mx - 62, my + 20); x.lineTo(mx - 50, my - 4); x.lineTo(mx - 24, my - 10); x.lineTo(mx - 6, my - 32); x.lineTo(mx + 30, my - 32); x.lineTo(mx + 48, my - 8); x.lineTo(mx + 64, my - 2); x.lineTo(mx + 64, my + 20); x.closePath(); x.stroke(); for (const q of [-34, 38]) { x.beginPath(); x.arc(mx + q, my + 21, 13, 0, 7); x.fillStyle = farbe('--tief'); x.fill(); x.stroke(); } x.globalAlpha = weg;
+    x.strokeStyle = farbe('--liest'); x.lineWidth = 2.4; x.beginPath(); x.arc(mx, my, r, W(0), W(360 * p)); x.stroke(); for (let i = 0; i < 72 * p; i++) { const l = i % 6 ? 6 : 12, a = W(i * 5); x.lineWidth = i % 6 ? 1.2 : 2; x.beginPath(); x.moveTo(mx + Math.cos(a) * r, my + Math.sin(a) * r); x.lineTo(mx + Math.cos(a) * (r + l), my + Math.sin(a) * (r + l)); x.stroke(); }
+    const q = raus((u - 1.5) / .7); x.lineWidth = 1.5; x.beginPath(); x.moveTo(mx - 64 * q, my + 58); x.lineTo(mx + 64 * q, my + 58); x.moveTo(mx - 64 * q, my + 52); x.lineTo(mx - 64 * q, my + 64); x.moveTo(mx + 64 * q, my + 52); x.lineTo(mx + 64 * q, my + 64); x.stroke();
+    [[tx('Mitte'), .5, .51], [tx('Größe'), .39, null], [tx('Beginn'), 1.93, null], [tx('Tiefe'), .72, null]].forEach(([n, a, c], i) => { const d = klemm((u - 1.9 - i * .45) / .6); if (!d) return; const y = my - 66 + i * 44, X = w * .62, z = v => (v * raus(d)).toLocaleString(LOKAL, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); x.globalAlpha = weg * klemm(d * 3); din(x, 15, 400); x.textAlign = 'left'; x.fillStyle = farbe('--leise'); x.fillText(n, X, y); din(x, 24); x.fillStyle = i === 2 ? farbe('--schreibt') : farbe('--text'); x.fillText(c === null ? z(a) + (i === 2 ? ' s' : '') : `${z(a)}  ${z(c)}`, X + 84, y + 1); }); x.globalAlpha = 1;
   });
 }
-// Vorher und nachher, mit der Maus oder den Pfeiltasten verschiebbar
-function schieber(b) {
-  const g = k.el('div', 'schieber'), a = k.el('img'), n = k.el('img'), r = k.el('input'); a.src = 'neues/haus-alt.webp'; n.src = 'neues/haus-neu.webp'; a.alt = tx('Häuser an einer Straße, gebaut von Version 1.5.6'); n.alt = tx('Dieselbe Aufgabe, gebaut von Version 1.6.0'); r.type = 'range'; r.min = 0; r.max = 100; r.value = 88; r.step = .5; r.ariaLabel = tx('Vorher und nachher verschieben'); const s1 = k.el('span', 'links'), s2 = k.el('span', 'rechts'); s1.textContent = '1.5.6'; s2.textContent = '1.6.0'; g.append(n, a, k.el('i'), s1, s2, r); b.append(g);
-  const setz = v => g.style.setProperty('--x', v + '%'); let id = 0, frei = false; setz(88); r.oninput = () => { frei = true; setz(r.value); }; r.onpointerdown = () => { frei = true; };
-  const t0 = performance.now(), lauf = j => { if (!g.isConnected || frei) return; const t = (j - t0) / 1000, v = t < .7 ? 88 : t < 2.6 ? 88 - 70 * (1 - Math.pow(1 - (t - .7) / 1.9, 3)) : 50 - 32 * Math.cos((t - 2.6) * .55); setz(v); r.value = v; id = requestAnimationFrame(lauf); }; if (ruhig()) setz(50); else id = requestAnimationFrame(lauf); return () => cancelAnimationFrame(id);
-}
-const video = b => { const i = k.el('img', 'voll'); i.src = 'neues/video.webp'; i.alt = tx('Ausschnitt aus einem Werbevideo, das das lokale Modell gebaut hat'); b.append(i); };
-function werkbank(b) {
-  const l = k.el('ul', 'pruefreihe'), P = [tx('App-Dateien'), tx('Einstellungen'), tx('Gespräche'), tx('Engine'), tx('Modell-Server'), tx('Updates')]; P.forEach((p, i) => { const z = k.el('li'), s = k.el('span'), e = k.el('em'); s.textContent = p; e.textContent = i === 3 ? tx('behoben') : tx('in Ordnung'); if (i === 3) z.className = 'repariert'; z.style.setProperty('--n', i); z.append(k.el('i'), s, e); l.append(z); }); b.append(l);
+function liste(b) {
+  const l = k.el('ul', 'pruefreihe'); [[tx('Das Modell lädt schneller, mit Prozentanzeige'), tx('neu')], [tx('Denkstufe Auto ist der Standard'), tx('neu')], [tx('Die passende Anleitung lädt sich selbst'), tx('neu')], [tx('Das Modell sieht sich Videos an'), tx('neu')], [tx('Lange Gespräche mit vielen Bildern'), tx('behoben')]].forEach(([p, w], i) => { const z = k.el('li'), s = k.el('span'), e = k.el('em'); s.textContent = p; e.textContent = w; z.style.setProperty('--n', i); z.append(k.el('i'), s, e); l.append(z); }); b.append(l);
 }
 // Suche nach der besten Einstellung: Saeulen probieren sich durch, die hoechste leuchtet
 function suche(b) {
   const W = [.46, .58, .71, .64, .92, .83, .55]; return flaeche(b, (x, w, h, t) => { if (ruhig()) t = 9; const u = t % 9, n = W.length, br = 46, l = 26, ges = n * br + (n - 1) * l, x0 = (w - ges) / 2, boden = h - 58; W.forEach((v, i) => { const da = klemm((u - .3 - i * .62) / .55), sieger = i === 4 && u > 5.1, weg = u > 5.1 && i !== 4 ? 1 - .72 * raus((u - 5.1) / .7) : 1, q = raus(da) * v * (h - 120) * (1 + .03 * Math.sin(t * 12 + i) * (da > 0 && da < 1 ? 1 : 0)); x.globalAlpha = weg * (u > 8.6 ? (9 - u) / .4 : 1); x.fillStyle = sieger ? farbe('--schreibt') : da < 1 && da > 0 ? farbe('--liest') : farbe('--linie'); x.fillRect(x0 + i * (br + l), boden - q, br, q); if (sieger) { din(x, 21); x.textAlign = 'center'; x.globalAlpha = raus((u - 5.3) / .5); x.fillText(tx('schnellste'), x0 + i * (br + l) + br / 2, boden - q - 14); } }); x.globalAlpha = 1; x.fillStyle = farbe('--linie'); x.fillRect(x0 - 20, boden, ges + 40, 1); });
 }
 const NEU = {
-  '1.6.0': [
-    { buehne: rennen, titel: tx('Schreibt bis zu 2,7-mal so schnell'), text: tx('Beide Seiten laufen im echten Tempo: 38 gegen 102 Tokens je Sekunde, gemessen auf unserem Testlaptop mit RTX 5060. Lange Texte liest das Modell dort 3,8-mal so schnell. Am meisten gewinnt, wessen CPU Windows bisher gebremst hat.') },
-    { buehne: schieber, titel: tx('Baut gründlicher'), text: tx('Derselbe Auftrag, zweimal vom lokalen Modell gebaut. Rechts hat es sein Ergebnis am Ende mehrmals gegen den Auftrag geprüft und nachgebessert. Das macht jetzt Ultracode, der Modus für große Aufträge. Es dauert deutlich länger, du schaltest es unten beim Denken ein.') },
-    { buehne: video, titel: tx('Macht fertige Videos'), text: tx('Werbung, Erklärvideos und Trailer als MP4 mit Musik, dazu animierte Kurzfilme mit Blender. Diesen Ausschnitt hat das Modell auf einem Laptop selbst gebaut, das ganze Video in 14 Minuten.') },
-    { buehne: werkbank, titel: tx('Findet Fehler und repariert sie'), text: tx('Die App prüft sich nach jedem Start selbst und behebt Harmloses gleich. Von Hand geht es in den Einstellungen unter Reparatur. Neu sind auch drei Modellgrößen, das Nachbauen von Bildern und die Suche nach Modellen, die du schon hast.') }
+  '1.6.5': [
+    { buehne: bild('edits.webp', tx('Zwei Video-Edits mit einem VW Passat, gebaut vom lokalen Modell')), titel: tx('Baut Video-Edits nach'), text: tx('Gib dem Modell ein Video als Vorlage und sag, was anders sein soll. Die App misst Schnitte, Kamerafahrten, Takt und die Dinge im Bild aus und gibt dem Modell fertige Bausteine dafür. Beide Edits hat das lokale Modell gebaut. Das Ausmessen einer neuen Vorlage dauert rund 10 Minuten.') },
+    { buehne: bild('motor.webp', tx('Ausschnitt aus dem Edit: ein laufender Vierzylinder im Schnitt')), titel: tx('Ein Satz genügt zum Verbessern'), text: tx('„Im Intro fehlt der Ring“ reicht. Die App vergleicht deinen Edit selbst mit der Vorlage und nennt dem Modell die genaue Zeile. Neu sind auch bewegliche Bausteine: laufende Motoren, Messringe, Kurven, schnelle Zooms und Endlosschleifen.') },
+    { buehne: messen, titel: tx('Misst, statt zu raten'), text: tx('Kleine Modelle sehen Einzelheiten schlecht. Darum rechnet jetzt die App: Umrisse, Farben, Tiefe, Zeiten und Abstände. Das hilft bei Videos und auch, wenn du ein Bild nachbauen lässt.') },
+    { buehne: liste, titel: tx('Und sonst'), text: tx('Ab dem zweiten Mal startet das Modell auf unserem Testlaptop in rund 25 statt 35 Sekunden. Denkstufe und passende Anleitung wählt die App jetzt von selbst.') }
   ]
 };
 const FRAGE = () => ({ buehne: suche, frage: true, titel: tx('Soll ich Qwen auf deinen PC abstimmen?'), text: tx('Ich lade das Modell mehrmals mit anderen Einstellungen, messe das Tempo und behalte die schnellste. Die Antworten bleiben gleich gut. Das dauert 5 bis 12 Minuten, so lange kann Qwen nicht antworten. Schließ am besten das Netzteil an.') });

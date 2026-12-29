@@ -21,6 +21,8 @@ If the user demands ONE single file: work with `szene.js` next to it, and as the
 - One time of day, 5 to 7 colors. What matters must differ in brightness from what is behind it: dark cat in front of a bright window, not in front of a dark wall.
 
 ## 3. Example of the whole structure
+First copy the parts into the project, do not search for them:
+`Copy-Item "SKILLORDNER\szene.js","SKILLORDNER\fahrzeug.js","SKILLORDNER\..\edit\three.min.js" .`
 ```html
 <!doctype html><html lang="de"><head><meta charset="utf-8"><title>Hofladen</title></head><body>
 <script src="three.min.js"></script><script src="szene.js"></script><script>
@@ -45,6 +47,9 @@ S.kamera({ ziel: ['Hofladen', 'Hund'], seite: 24, hoehe: 8, fuellt: .85, schwenk
 S.los(t => { hund.children[0].userData.schwanz(t, 2); });
 </script></body></html>
 ```
+
+## Cars and other vehicles
+Never model a car body yourself. Call `MeasureShape(suche: "Porsche 911 992", laenge: 4.52, breite: 1.85)`: it measures a real side view and returns the finished call `Teile.fahrzeug({...})`. Include `<script src="fahrzeug.js"></script>` after `szene.js`. Take a screenshot from the side, the front and the back. If something looks wrong, change ONE parameter from the list the tool gave you, never add your own geometry over the body. Then animate the group: `position`, `rotation`, `scale`, `userData.fahren(m)`, `userData.lenken(degrees)`.
 
 ## 4. What there is
 **Stage** `new Szene({ zeit, wetter, wolken: 0..1, blick: 42, sonneVon: -40, nebel: 1 })`. zeit: `morgen mittag gold abend daemmerung nacht`. wetter: `klar regen schnee nebel` (rain and snow stop at roofs by themselves).

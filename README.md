@@ -1,4 +1,4 @@
-<p align="center"><img src="images/banner-1.6.0.png" alt="Arnolds Harness 1.6.0. Up to 2.7 times as fast. Runs entirely on your own PC."></p>
+<p align="center"><img src="images/banner-1.6.5.png" alt="Arnolds Harness 1.6.5. Rebuilds your video edits. Runs entirely on your own PC."></p>
 
 <p align="center">
 <a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=version&color=f2b84b&labelColor=14232a" alt="Version"></a>
@@ -18,6 +18,27 @@
 
 <p align="center"><b>One prompt each. Built by a local model on a laptop with 8 GB of graphics memory.</b><br>The café took 33 minutes, the station 46. Both use the 3D kit that comes with 1.6.0: it measures the scene and tells the model what floats, is hidden or gets cut off.</p>
 
+## New in 1.6.5: it rebuilds video edits
+
+Give the model a video as a reference and say what should be different, for example another car. The app measures the reference and hands the model finished parts. The model puts them together, compares its result with the reference in numbers and records the finished MP4.
+
+<p align="center"><img src="images/edit.gif" width="43%" alt="White line drawing of a VW Passat: a measuring ring draws itself around the logo, the body floats above the chassis, an engine runs, and at the end the picture dives back into the logo"> <img src="images/comic.gif" width="54%" alt="Comic-style VW Passat rocking to the beat in front of turning rays, with a steering wheel, a warning sign and a lightning bolt circling around it"></p>
+
+<p align="center"><b>Both edits were built by the local model on the same 8 GB laptop.</b><br>Left: the first full version took about 30 minutes. The engine and the ending came after short follow-up requests, about 10 and 6 minutes. Right: 7 minutes.<br><sub>Measuring a new reference comes on top, about 10 minutes, once per video. The 3D model of the car was supplied. The choreography follows existing TikTok edits, the left one by @gerxmmvp.</sub></p>
+
+**The engine really runs.** Pistons, crankshaft, valves and throttle plates move together, from one line of code. The model only chooses the engine type, the number of cylinders and the times.
+
+<p align="center"><img src="images/engine.gif" width="640" alt="Cutaway drawing of a running four-cylinder engine next to four throttle plates, a curve with a moving dot and a bar that fills up"></p>
+
+| | What the app does so that a small model can do this |
+|---|---|
+| **Measures the reference** | Cuts, camera moves, beat, colors, and for each thing in the picture its place, size, start and end. It also finds fast zooms, measuring rings and endless loops |
+| **Hands over finished parts** | Rooms with a moving camera, running engines, rings, curves, orbiting symbols, dimension lines, zooms. Two kits: white line drawings and colorful comic style |
+| **Builds in stages** | Scene by scene, and each scene gets a score before the next one starts |
+| **Improves with one sentence** | "The ring is missing in the intro" is enough. The app compares the edit with the reference by itself and names the exact line |
+
+The score says how well the measured values match, not how beautiful the result is. So far this has been tried with two references, and small captions and connecting lines still go missing.
+
 ## See what it builds
 
 **Games it writes and tests itself.** Breakout with five different figures and minigolf with five holes, each a single HTML file. A script plays them for this recording.
@@ -30,7 +51,7 @@
 
 **Same prompt, one version apart.** Left 1.5.6, right 1.6.0 with check rounds, which Ultracode does now.
 
-![Left an almost empty meadow, right a street with houses, cars, people and dense grass](images/before-after.png)
+![Left a road with simple blocky houses and flat grass, right a street with detailed houses, cars, people and dense grass](images/before-after.png)
 
 ## Fast on hardware you already own
 
@@ -43,13 +64,14 @@ Both sides run at their real speed, measured on an RTX 5060 laptop:
 | **2.7 times** | as fast at writing as version 1.5.6 (38 to 102 tokens per second). Part of that comes from lifting a CPU limit in Windows |
 | **314,857 tokens** | read in one go with the 512K context. All three hidden facts were found |
 | **95 of 100 points** | in our own checklist test: two games, two 3D scenes and a scheduling program. Claude Sonnet got 100, and its scenes still look better. One run per task |
+| **Model start** | About 25 seconds instead of 35 on the RTX 5060 laptop with 128K context, measured from the second start on. After an update or a changed setting the app takes the thorough way once, about 30 seconds |
 | **0** | chats sent to an AI provider, unless you choose a cloud model yourself |
 
 ## What it is
 
-Arnolds Harness reads and edits files, runs commands, searches the web, browses in its own built-in browser, operates your mouse and keyboard and looks at images. The language model runs on your own graphics card, so you need no account and no AI provider. If you want, you can also use other models, local or in the cloud. The app speaks English and German and asks for your language on first start.
+Arnolds Harness reads and edits files, runs commands, searches the web, browses in its own built-in browser, operates your mouse and keyboard and looks at images and videos. The language model runs on your own graphics card, so you need no account and no AI provider. If you want, you can also use other models, local or in the cloud. The app speaks English and German and asks for your language on first start.
 
-![The model added a pause key to a small game and asks before it runs a command](images/approval.png)
+<p align="center"><img src="images/approval.png" width="640" alt="The model added a pause key to a small game and asks before it runs a command"></p>
 
 ## What it can do
 
@@ -57,8 +79,11 @@ Arnolds Harness reads and edits files, runs commands, searches the web, browses 
 |---|---|
 | **Files and commands** | Reads, edits and tests projects. It keeps a backup of every file it changes |
 | **Ultracode** | A switch for large, hard tasks: it thinks in several rounds, then goes through your request point by point on the finished result and fixes what is missing or weak, in up to three rounds. Takes considerably longer |
-| **Built-in expertise** | Bundled guides for 3D scenes and web pages that the model loads by itself when they fit |
+| **Built-in expertise** | Bundled guides for 3D scenes, web pages, videos, video edits, Blender clips and rebuilt pictures. The app picks the right one by itself |
 | **Recreates a picture** | Give it a photo or screenshot and it rebuilds it in HTML, Three.js or Blender. It measures position, size and color of every object, calculates the camera from that, and compares its result with the original by numbers. The result is a hand-built scene, not a photo |
+| **Rebuilds video edits** | Measures a reference video and rebuilds it with your own car, logo, text or product, with the music of the reference if you want. See [New in 1.6.5](#new-in-165-it-rebuilds-video-edits) |
+| **Watches videos** | Drop in a video or name a file: the model gets the pictures with their exact times and can describe, check or compare it |
+| **Measures pictures** | Takes a picture apart into its shapes, lines and texts, estimates depth and traces outlines. All of it runs on your PC |
 | **Makes videos** | Ads, explainers, trailers and vertical clips as a finished MP4 with music. It builds the scenes itself, records them picture by picture, watches the result and corrects it. A 20 to 30 second video took about 15 to 25 minutes on an RTX 5060 laptop |
 | **Animated Blender clips** | Short films with characters that walk, look, grab and jump, with camera moves, light and a finished MP4. Needs [Blender](https://www.blender.org) installed. The model unloads itself while Blender renders |
 | **Built-in browser** | A browser on the right of the chat (Ctrl+B). The model opens, reads, clicks and fills in pages there. Sign-ins stay, in a profile of its own |
@@ -179,11 +204,12 @@ npm install
 npm start
 ```
 
-`npm test` checks model selection, updates, permissions, skills, plugins, advanced settings and translations. `npm run setup` builds the installer.
+`npm test` checks model selection, updates, permissions, skills, plugins, advanced settings, video measuring and translations. `npm run setup` builds the installer. The depth model for pictures (42 MB) only comes with the installer. Without it, everything else works.
 
 | Folder | Contents |
 |---|---|
 | `app\main.mjs`, `app\kern` | Agent, tools, permissions, plugins, updates |
+| `app\kern\anleitungen` | Bundled guides and kits. `edit\raumfilm.js` draws edits with a moving camera, `edit\flachfilm.js` comic edits |
 | `app\ui` | Interface, without a framework |
 | `app\ui\en.js`, `app\kern\en.mjs` | English texts. The German text in the code is the key |
 | `app\kern\anbieter.mjs`, `app\kern\fremd.mjs` | Other models (OpenAI-compatible and Anthropic) |
@@ -211,3 +237,8 @@ Arnolds Harness is released under the [MIT license](LICENSE). Built by [Arnoldde
 | [Electron](https://www.electronjs.org) | MIT | App framework |
 | [MCP SDK](https://github.com/modelcontextprotocol/typescript-sdk), [ImapFlow](https://imapflow.com), [mailparser](https://nodemailer.com/extras/mailparser), [ws](https://github.com/websockets/ws) | MIT | Plugins, email, connection to the browser |
 | [PDF.js](https://mozilla.github.io/pdf.js/) | Apache 2.0 | Reading PDFs |
+| [three.js](https://threejs.org) | MIT | 3D drawing in the kits |
+| [Depth Anything V2 Small](https://github.com/DepthAnything/Depth-Anything-V2) | Apache 2.0 | Depth in pictures, comes with the installer |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | MIT | Runs the depth model |
+
+Volkswagen, VW and Passat are trademarks of their owner. The edits on this page are fan-made examples and have no connection to Volkswagen.

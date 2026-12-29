@@ -9,8 +9,9 @@ import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { SYSTEM, GEPACKT, QWEN, TMP, einst, einstSpeichern, lesenJson, schreibenJson } from './konfig.mjs';
+import { SYSTEM, GEPACKT, QWEN, TMP, DATEN, einst, einstSpeichern, lesenJson, schreibenJson } from './konfig.mjs';
 import * as klick from './klickmodell.mjs';
+import * as schnell from './schnellstart.mjs';
 
 const PORT = new URL(QWEN).port, SYS32 = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
 // Fest eingetragen und geprueft. Eine neue Strata-Version kommt mit einem App-Update, nachdem sie hier getestet wurde.
@@ -143,6 +144,7 @@ function umgebung(o, fest, frei = 1) {
   if (o.marke === 'amd') e.STRATA_COMPONENTS_DIR = engineOrdner(o.ordner);
   if (os.totalmem() < 28 * 2 ** 30) e.STRATA_RESIDENT_HEADROOM_GIB = String(frei);
   if (fest && engineFest(o)) e.STRATA_UPDATE_FEED = path.join(TMP, 'keine-engine-updates');
+  if (o.marke !== 'amd') try { Object.assign(e, schnell.hilfe(path.join(DATEN, 'strata-hilfe'))); } catch {}      // ohne geht es auch, nur langsamer
   return e;
 }
 // Strata meldet den Download nur dann laufend, wenn es sich in einem Fenster glaubt (sonst in 10-%-Schritten)
@@ -355,19 +357,21 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
   if (kind || abbruch || ['raeumt', 'startet', 'laedt'].includes(lage.art)) return;
   const o = ort(); if (!o) throw new Error(tx('Das Modell ist noch nicht eingerichtet.'));
   const da = await gesund(); if (da) { setze({ art: 'an', text: '' }); return; }
-  ctx = kontextOk(ctx) ? ctx : startKontext();
+  ctx = kontextOk(ctx) ? ctx : startKontext(); const ctx0 = ctx;
   abbruch = new AbortController(); protokoll.length = 0; lage.fehlerZeile = null; lage.zuGross = null; seit = Date.now();
-  setze({ art: neu ? 'laedt' : 'startet', text: neu ? tx('Wird vorbereitet') : tx('Wird gestartet'), prozent: null, resident: null, tps: null, gestartet: true, marke: o.marke });
+  setze({ art: neu ? 'laedt' : 'startet', text: neu ? tx('Wird vorbereitet') : tx('Wird gestartet'), prozent: null, resident: null, tps: null, gestartet: true, marke: o.marke, seit, dauer: einst.startDauer || 35000 });
   try {
     if (!o.eigen) await controlHolen(o, abbruch.signal);
     if (o.eigen && aufraeumen && !process.env.QWEN_OHNE_AUFRAEUMEN) {
       // Gehoert nur zu diesem PC: Hintergrundprogramme beenden und RAM trimmen, wie beim Start ueber start_qwen4.cmd
       setze({ art: 'raeumt', text: tief ? tx('RAM wird aufgeräumt. Bestätige die Windows-Abfrage mit „Ja“.') : tx('RAM wird aufgeräumt') });
-      await new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-File', path.join(SYSTEM, 'start_qwen4.ps1'), '-NurAufraeumen', ...(tief ? [] : ['-NoTiefTrim'])], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); let err = ''; p.stdout.on('data', d => zeile(String(d).trim())); p.stderr.on('data', d => { err = (err + d).slice(-6000); });
+      // Ohne Windows-Abfrage laeuft es neben den ersten Sekunden des Starts her: Strata misst den freien RAM erst danach. Vorher wartete der Start 5 bis 8 s darauf (29.12.2026)
+      const sauber = new Promise(res => { const p = spawn('powershell.exe', ['-NoProfile', '-File', path.join(SYSTEM, 'start_qwen4.ps1'), '-NurAufraeumen', '-OhneWarten', ...(tief ? [] : ['-NoTiefTrim'])], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); let err = ''; p.stdout.on('data', d => zeile(String(d).trim())); p.stderr.on('data', d => { err = (err + d).slice(-6000); });
         const fertig = c => { lage.aufraeumen = aufraeumStand(c, err); if (lage.aufraeumen !== 'ok') zeile(tx('RAM-Aufräumen fehlgeschlagen: ') + (err.trim().split(/\r?\n/)[0] || c)); res(); }; p.on('error', e => { err = e.message; fertig(1); }); p.on('close', fertig); });
+      if (tief) await sauber; else await Promise.race([sauber, new Promise(r => setTimeout(r, 1500))]);
     }
     abbruch.signal.throwIfAborted(); bildAufloesung(o); lernenSetzen(o); lage.adapter = adapterSetzen(o);
-    setze({ art: neu ? 'laedt' : 'startet', text: tx('Das Modell wird in den Speicher geladen'), prozent: null });
+    seit = Date.now(); setze({ art: neu ? 'laedt' : 'startet', text: tx('Das Modell wird in den Speicher geladen'), prozent: null, seit });      // erst ab hier laeuft der Balken, nicht waehrend der Windows-Abfrage
     await engineUmziehen(o);
     if (o.marke === 'amd') hipSetzen(o, await hipFragen(o));
     const gpu = o.marke === 'nvidia' ? await cudaNummer(einst.strata?.karte) : null;
@@ -375,14 +379,22 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     const args = () => ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', ctx, '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
       ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(e.drafting !== 'standard' ? ['--drafting', e.drafting] : []), ...(e.kv !== 'standard' ? ['--kv', e.kv] : []),
       ...(reserve(e) ? ['--set', `vram-reserve-mib=${reserve(e)}`] : []), ...(e.kerne ? ['--set', `pool-workers=${e.kerne}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
-    let mehr = 0; const satz = [o.modell, e.drafting, e.bild].join('/'), fest = !neu && einst.engineLief === satz;
-    const einmal = () => new Promise((res, rej) => {
-      kind = strata(o, args(), fest, freihalten(ctx, mehr)); let rest = '';
+    const wach = o.marke !== 'amd' && process.platform === 'win32' ? spawn(path.join(SYS32, 'nvidia-smi.exe'), ['--query-gpu=index', '--format=csv,noheader', '-lms', '500'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {}) : null;      // haelt die Karte wach, sonst schlaeft sie zwischen Stratas Fragen immer wieder ein
+    wecker = wach; let mehr = 0; const satz = [o.modell, e.drafting, e.bild].join('/'), fest = !neu && einst.engineLief === satz;
+    const kurzweg = !zusatz.length && !Object.keys(werte).length && !(einst.schnellFehler?.zahl > 1 && einst.schnellFehler.engine === engineTeile(engineWurzel(o)).version), karten = await kartenKennung(), teile = () => { const t = engineTeile(engineWurzel(o)); return { args: args(), lokal: o.lokal, roaming: o.roaming, control: o.control, installDatei: installDatei(o), engine: [t.version, t.ordner], dateien: modellDateien().map(x => x.p), ram: os.totalmem(), karten }; };
+    const merk = einst.schnellstart?.[ctx], istGleich = () => { try { return schnell.erlaubt(merk, schnell.finger(merk.profil, teile())); } catch { return false; } };
+    const einmal = (befehl = null) => new Promise((res, rej) => {
+      kind = strata(o, befehl || args(), fest, freihalten(ctx, mehr)); let rest = '';
       const lies = d => { rest += d; const l = rest.split(/\r?\n|\r/); rest = l.pop(); if (rest.length > 4000) rest = ''; l.filter(x => x.trim()).forEach(deuten); };
       kind.stdout.setEncoding('utf8').on('data', lies); kind.stderr.setEncoding('utf8').on('data', lies);
       kind.on('error', rej); kind.on('close', code => { kind = null; if (rest.trim()) deuten(rest); code === 0 ? res() : rej(new Error(lage.fehlerZeile || tx('Strata ist nicht gestartet.'))); });
     });
-    for (let versuch = 1; ; versuch++) {
+    // Schnellstart: Hat sich nichts geaendert, fuehrt Stratas Dienst das gemerkte Profil direkt aus. Liegt ein Rest vom letzten Mal da (PC bei geladenem Modell ausgeschaltet, Absturz), raeumt Strata ihn vorher selbst auf. Klappt das nicht, laeuft der ausfuehrliche Weg
+    let schonDa = false; if (kurzweg && fest && istGleich() && await resteWeg(o, merk.profil)) {
+      setze({ dauer: merk.dauer }); try { schonDa = await dienst(o, merk.profil, freihalten(ctx)); } catch (e) { if (abbruch.signal.aborted) throw e; }
+      if (!schonDa) { zeile(tx('Der Schnellstart ging nicht, jetzt der ausführliche Start')); delete einst.schnellstart[ctx]; const ev = engineTeile(engineWurzel(o)).version; einst.schnellFehler = { zahl: (einst.schnellFehler?.engine === ev ? einst.schnellFehler.zahl : 0) + 1, engine: ev }; await anhalten(o); /* zweimal gescheitert: mit dieser Engine nicht mehr versuchen */ lage.fehlerZeile = null; seit = Date.now(); setze({ dauer: einst.startDauer || 35000, seit }); }
+    }
+    for (let versuch = 1; !schonDa; versuch++) {
       try { await einmal(); break; } catch (e) {
         if (abbruch.signal.aborted) throw e;
         if (!mehr && !neu && speicherKnapp(engineProtokoll(o)) && os.totalmem() < 40 * 2 ** 30) { mehr = 2; lage.fehlerZeile = null; seit = Date.now(); setze({ text: tx('Der RAM war zu knapp, zweiter Versuch mit mehr Reserve'), prozent: null }); continue; }
@@ -401,12 +413,28 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     kontextGeladen((await gesund())?.max_context);
     if (einst.engineLief !== satz) { einst.engineLief = satz; einstSpeichern(); }
     if (!o.eigen) { einst.strata.fertig = true; einstSpeichern(); }
+    // Diesen Start merken: naechstes Mal genuegt der kurze Weg
+    if (kurzweg && ctx === ctx0) try { const profil = schonDa ? merk.profil : schnell.profilSuchen(o.lokal, o.roaming, seit); if (profil) { (einst.schnellstart ||= {})[ctx] = { profil, finger: schnell.finger(profil, teile()), zeit: schonDa ? merk.zeit : Date.now(), dauer: Date.now() - seit }; if (schonDa) delete einst.schnellFehler; else einst.startDauer = Date.now() - seit; einstSpeichern(); } } catch (e) { console.error('schnellstart: ' + e.message); }
     setze({ art: 'an', text: '', prozent: null }); logLesen(true); brueckeStarten(o);
   } catch (e) {
     const gestoppt = abbruch?.signal.aborted; setze({ art: gestoppt ? 'aus' : 'fehler', text: gestoppt ? '' : e.message, prozent: null });
     if (!gestoppt) throw e;
-  } finally { abbruch = null; }
+  } finally { abbruch = null; wecker?.kill(); wecker = null; }
 }
+// Stratas Dienst ohne den Vorpruefer: dieselbe Zeile, die Strata am Ende von "launch" selbst startet. true = Modell antwortet
+async function dienst(o, profil, frei) {
+  const e = umgebung(o, true, frei), log = path.join(o.lokal, 'Strata', 'runtime', profil + '.server.log'); let aus; try { if (fs.statSync(log).size > 1e7) fs.renameSync(log, log + '.1'); } catch {} aus = fs.openSync(log, 'a');
+  const p = spawn(path.join(o.control, 'python', 'python.exe'), ['-m', 'strata_control.runtime', '--host', profil, '--shutdown-timeout', '30', '--startup-wait', '600'], { cwd: o.control, env: e, detached: true, windowsHide: true, stdio: ['ignore', aus, aus] }); fs.closeSync(aus); let tot = false; p.on('error', () => { tot = true; }); p.on('exit', () => { tot = true; }); kind = p;
+  try { const ende = Date.now() + 240000; while (!tot && Date.now() < ende) { abbruch.signal.throwIfAborted(); const g = await gesund(); if (g?.loaded !== false && g) return true; await new Promise(r => setTimeout(r, 250)); } return false; } finally { kind = null; p.unref(); }
+}
+// Strata vermerkt jeden laufenden Dienst in runtime\<Profil>.json. Bleibt der Vermerk liegen, prueft Strata Prozessnummer, Startzeit und Sperre: Lebt der Dienst noch, bleibt alles, sonst raeumt es auf
+async function resteWeg(o, profil) {
+  const f = path.join(o.lokal, 'Strata', 'runtime', profil + '.json'); if (!fs.existsSync(f)) return true;
+  await new Promise(res => { const p = spawn(path.join(o.control, 'python', 'python.exe'), ['-c', 'import sys; from strata_control import runtime; print(runtime.recover_lost(sys.argv[1]))', profil], { cwd: o.control, env: umgebung(o, true, 0), windowsHide: true, stdio: 'ignore' }), t = setTimeout(() => p.kill(), 25000); p.on('error', () => { clearTimeout(t); res(); }); p.on('close', () => { clearTimeout(t); res(); }); });
+  return !fs.existsSync(f);
+}
+// Welche Grafikkarten sind da? Electron weiss es sofort. Eine neue Karte braucht den ausfuehrlichen Start
+let wecker = null; async function kartenKennung() { try { const { app } = await import('electron'), i = await Promise.race([app.getGPUInfo('basic'), new Promise(r => setTimeout(() => r(null), 1500))]); return (i?.gpuDevice || []).map(g => g.vendorId + ':' + g.deviceId).sort().join(','); } catch { return ''; } }
 async function warten(ms) { const e = Date.now() + ms; do { if (await gesund()) return true; await new Promise(r => setTimeout(r, 1000)); } while (Date.now() < e); return false; }
 function baumBeenden(pid) { return ruf(path.join(SYS32, 'taskkill.exe'), ['/PID', String(pid), '/T', '/F']); }
 const anhalten = o => new Promise(res => { const p = strata(o, ['launch', '--stop']), t = setTimeout(() => p.kill(), 60000); p.stdout.on('data', d => zeile(String(d).trim())); p.on('error', res); p.on('close', () => { clearTimeout(t); res(); }); });

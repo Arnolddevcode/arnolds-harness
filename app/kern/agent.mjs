@@ -3,12 +3,13 @@ import { tx } from './sprache.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CHATS, ABLAGE, BILDER, SICHERUNG, ANHAENGE, einst, lesenJson, schreibenJson, neueId } from './konfig.mjs';
-import { anfrage, ServerWeg } from './modell.mjs';
+import { anfrage, ServerWeg, bilderWeglegen } from './modell.mjs';
 import { systemPrompt, neuHinweis } from './prompt.mjs';
 import * as skills from './skills.mjs';
 import * as mcp from './mcp.mjs';
-import { werkzeugListe, benutzen, eingabePruefen, bildUebernehmen, geladeneTexte, AUSFUEHRER_TOOLS, AUSFUEHRER_SYSTEM, modellHaken } from './werkzeuge.mjs';
-import { level, grenze, notizAntwort, RUNDEN, RUNDE_BUDGET, AUFFRISCHEN, ULTRA_START } from './denken.mjs';
+import { passenderSkill } from './skillwahl.mjs';
+import { werkzeugListe, benutzen, eingabePruefen, bildUebernehmen, geladeneTexte, AUSFUEHRER_TOOLS, AUSFUEHRER_SYSTEM, modellHaken, videoNote, etappeDazu, editImOrdner } from './werkzeuge.mjs';
+import { level, grenze, abtrennen, notizAntwort, neuesIn, NEU_MIN, RUNDEN, RUNDE_BUDGET, AUFFRISCHEN, ULTRA_START, aufrufAusDenken } from './denken.mjs';
 export { level };
 import { pruefen, MODI } from './freigabe.mjs';
 import { browser } from './browser.mjs';
@@ -28,6 +29,8 @@ const kontextVon = c => (c.modell && c.modell !== anbieter.STRATA && anbieter.fi
 const jetztFrei = c => (zielVon(c) ? kontextVon(c) : Math.min(kontextVon(c), agent.geladen || Infinity)) - laenge(c);
 async function kontextWachsen(lauf) {
   const c = lauf.chat; if (zielVon(c) || lauf.gewachsen === agent.geladen || !modellHaken.wachsen || !agent.geladen || agent.geladen >= agent.maxKontext || laenge(c) < agent.geladen * agent.wachsenAb) return;
+  // Zuerst alte Bilder beiseitelegen. Reicht das, bleibt der kleine, schnellere Kontext geladen
+  const frei = bilderWeglegen(c.messages); if (frei) { c.tokens = Math.max(0, (c.tokens || 0) - frei); if (frei > agent.geladen * .08 && laenge(c) < agent.geladen * agent.wachsenAb * .96) { agent.melden(c.id, { art: 'auto', text: tx('Alte Bilder beiseitegelegt, damit wieder Platz ist. Qwen liest das Gespräch einmal neu …') }); return; } }
   lauf.gewachsen = agent.geladen;                             // je Groesse nur ein Versuch, die naechste Stufe darf spaeter folgen
   agent.melden(c.id, { art: 'auto', text: tx('Das Gespräch wird lang. Qwen lädt einmal neu mit mehr Kontext …') });
   if (!await modellHaken.wachsen(laenge(c))) throw new Error(tx('Qwen ließ sich nicht mit mehr Kontext laden. Lade das Modell neu und mach dann weiter.'));
@@ -71,13 +74,15 @@ export function setzen(id, w) {
   const c = holen(id);
   if (w.titel) c.titel = String(w.titel).slice(0, 80);
   if (MODI.includes(w.modus)) { c.modus = w.modus; einst.modus = w.modus; }
-  if (w.denken === 'auto') c.auto = true, einst.denken = 'auto';
-  else if (w.denken !== undefined) { c.denken = einst.denken = level(w.denken); c.auto = false; }
+  // Gilt nur fuer dieses Gespraech. Bis 1.6.0 wurde jede Wahl auch zum Standard fuer neue, dann war "Auto" nach einem Klick dauerhaft weg (Nutzerwunsch 26.12.2026).
+  // Den Standard aendern nur die Einstellungen
+  if (w.denken === 'auto') c.auto = true;
+  else if (w.denken !== undefined) { c.denken = level(w.denken); c.auto = false; }
   if (typeof w.ultra === 'boolean') c.ultra = w.ultra;
   // Anderes Modell: der Anfang des Prompts nennt das Modell, darum neu bauen. Neue Gespraeche nehmen das zuletzt gewaehlte.
   if (w.modell && anbieter.gueltig(w.modell) && w.modell !== (c.modell || anbieter.STRATA) && !laeufe.has(id)) { c.modell = einst.standardModell = w.modell; c.system = null; }     // gilt nur fuer dieses Gespraech, neue starten immer ohne
   // Ultracode braucht das Nachdenken
-  if (c.denken === 'aus' && c.ultra) { if (w.ultra) c.denken = einst.denken = 'high'; else c.ultra = false; }
+  if (c.denken === 'aus' && c.ultra) { if (w.ultra) c.denken = 'high'; else c.ultra = false; }
   if (w.ordner && !laeufe.has(id)) { c.ordner = w.ordner; c.projekt = true; c.erlaubt = []; c.system = null; }
   speichern(c); return ansicht(c);
 }
@@ -173,10 +178,12 @@ export function senden(chatId, { text = '', bilder = [], dateien = [], von = 'ap
   const hinweise = inhalt.filter(b => b._original).map(b => `[Bilddatei: ${b._original}]`);
   // Damit das Modell ein eingefuegtes Bild mit ImageCompare benutzen kann, braucht es einen Pfad
   for (const b of inhalt) if (!b._original) hinweise.push(`[Bilddatei: ${b.datei}]`);
-  for (const d of dateien) inhalt.push({ type: 'text', text: d.text, _anzeige: '', _datei: { name: d.name, pfad: d.pfad } });
+  for (const d of dateien) inhalt.push({ type: 'text', text: d.text, _anzeige: '', _datei: { name: d.name, pfad: d.pfad } }, ...(d.bloecke || []));
   // "/name ..." setzt einen Skill direkt ein
   const sk = /^\/([\w.-]+)(?:\s+([\s\S]*))?$/.exec(text.trim()), s = sk && skills.laden(sk[1], c.projekt ? c.ordner : null, sk[2] || '');
-  if (s) inhalt.push({ type: 'text', text: tx`[Der Nutzer setzt den Skill "${s.s.name}" ein.]\n${s.text}`, _anzeige: '', _skill: s.s.name });
+  if (s) inhalt.push({ type: 'text', text: tx`[Der Nutzer setzt den Skill "${s.s.name}" ein.]\n${s.text}`, _anzeige: '', _skill: s.s.name }), skillMerken(c, s.s.name);
+  // Sonst waehlt die App selbst: Das kleine Modell uebersah passende Anleitungen und baute ohne sie (28.12.2026)
+  else if (skillsAutomatisch(c)) { const n = passenderSkill(text, { bilder: bilder.length, da: eingebaute(c), edit: editImOrdner(c.ordner) }), g = n && skills.laden(n, c.projekt ? c.ordner : null); if (g) { inhalt.push({ type: 'text', text: tx`[Die App hat den Skill "${n}" geladen, weil er zu dieser Aufgabe passt. Er gilt ab jetzt, lade ihn nicht noch einmal.]\n${g.text}`, _anzeige: '', _skill: n }); skillMerken(c, n); } }
   const lauf = laeufe.get(chatId);
   if (lauf) {                                                 // der Agent arbeitet gerade: beim naechsten Schritt mitgeben
     if (lauf.offen) { lauf.offen.antworten({ ja: false, text }); return { art: 'antwort' }; }
@@ -240,7 +247,7 @@ function postAbholen(lauf) { const p = lauf.post.splice(0); if (p.length) { if (
 function laenge(c) {
   let neu = 0;
   for (let i = c.messages.length - 1; i >= 0 && c.messages[i].role !== 'assistant'; i--) {
-    const z = x => typeof x === 'string' ? x.length / 3 : x.type === 'bild' ? 1200 : x.type === 'text' ? x.text.length / 3 : x.type === 'tool_result' ? (Array.isArray(x.content) ? x.content : [x.content || '']).reduce((n, y) => n + z(y), 0) : 250;
+    const z = x => typeof x === 'string' ? x.length / 3 : x.type === 'bild' ? (x._nurAnzeige ? 0 : x._folge ? 115 : 1200) : x.type === 'text' ? x.text.length / 3 : x.type === 'tool_result' ? (Array.isArray(x.content) ? x.content : [x.content || '']).reduce((n, y) => n + z(y), 0) : 250;
     neu += (Array.isArray(c.messages[i].content) ? c.messages[i].content : [c.messages[i].content]).reduce((n, y) => n + z(y), 0);
   }
   return (c.tokens || 0) + Math.round(neu);
@@ -286,6 +293,8 @@ async function schleife(lauf) {
         agent.melden(c.id, { art: 'auto', text: tx('Qwen nimmt keine Bilder mehr an. Starte Qwen neu …') });
         if (await modellHaken.neustarten().catch(() => false)) continue;
       }
+      // Doch zu lang (die Schaetzung lag daneben)? Altes zusammenfassen und denselben Schritt noch einmal, statt mit einem Fehler stehen zu bleiben
+      if (/prompt is too long|exceeds the context window/i.test(e.message || '') && (lauf.zuLang = (lauf.zuLang || 0) + 1) < 3 && c.messages.length > 3 && !signal.aborted) { lauf.strom = null; await zusammenfassen(lauf, true); continue; }
       // Was schon geschrieben war, bleibt stehen (ohne angefangene Werkzeug-Aufrufe)
       const teil = e.teil?.filter(b => (b.type === 'text' && b.text.trim()) || (b.type === 'thinking' && b.thinking.trim())); lauf.strom = null;
       if (teil?.length) anhaengen(c, { role: 'assistant', content: teil, _zeit: Date.now(), _gestoppt: true });
@@ -296,7 +305,7 @@ async function schleife(lauf) {
     c.tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
     const _stat = { gelesen: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), cache: u.cache_read_input_tokens || 0, aus: u.output_tokens || 0, tps: (u.output_tokens || 0) / sek, warten: (tErst || Date.now()) - t0 };
     senden({ art: 'stat', stat: _stat, tokens: c.tokens });
-    const inhalt = r.inhalt.filter(b => b.type !== 'text' || b.text.trim());
+    let inhalt = r.inhalt.filter(b => b.type !== 'text' || b.text.trim()); inhalt = aufrufAusDenken(inhalt, werkzeugListe(c)) || inhalt;
     const aufrufe = inhalt.filter(b => b.type === 'tool_use');
     for (const a of aufrufe) { const p = mcp.info(a.name); if (p) { a._plugin = p.server; a._tool = p.tool; } }      // fuer die Anzeige
     if (!inhalt.some(b => b.type !== 'thinking')) {            // nur gedacht, nichts gesagt: einmal anstossen
@@ -305,14 +314,14 @@ async function schleife(lauf) {
       if ((lauf.angestossen || 0) >= 2) inhalt.push({ type: 'text', text: tx('(Das Modell hat keine Antwort geschrieben. Schreib „weiter“, um es erneut zu versuchen.)') });
       else {
         lauf.angestossen = (lauf.angestossen || 0) + 1; inhalt.push({ type: 'text', text: '...' });
-        c.messages.push({ role: 'assistant', content: inhalt, _versteckt: true }, { role: 'user', content: [{ type: 'text', text: imDenken ? tx('Dein Werkzeugaufruf stand nur in deinem Denken und wurde nicht ausgefuehrt. Schick ihn jetzt als echten Werkzeugaufruf.') : tx('Deine Antwort war leer. Mach mit der Aufgabe weiter oder schreib dein Ergebnis.') }], _versteckt: true });
+        c.messages.push({ role: 'assistant', content: inhalt, _versteckt: true }, { role: 'user', content: [{ type: 'text', text: imDenken ? tx`Dein Werkzeugaufruf (${[...inhalt.filter(b => b.type === 'thinking').at(-1).thinking.matchAll(/<function=([\w.-]+)>/g)].map(m => m[1]).join(', ') || '?'}) stand unvollstaendig in deinem Denken und wurde NICHT ausgefuehrt, es gibt also kein Ergebnis und keine neue Datei. Schick genau diesen Aufruf jetzt noch einmal als echten Werkzeugaufruf.` : tx('Deine Antwort war leer. Mach mit der Aufgabe weiter oder schreib dein Ergebnis.') }], _versteckt: true });
         continue;
       }
     } else lauf.angestossen = 0;
     const _bilder = [];                                        // Bilder, die der Nutzer sehen soll (SENDEBILD-Zeilen)
     for (const b of inhalt) if (b.type === 'text') for (const m of b.text.matchAll(/^\s*SENDEBILD:\s*(.+?)\s*$/gim)) { try { _bilder.push(bildUebernehmen(c, path.resolve(c.ordner, m[1].replace(/^["'`]|["'`]$/g, ''))).datei); } catch {} }
     // Ultracode: Folgt noch eine Pruefrunde, ist das keine Antwort, sondern ein Zwischenstand. Das Fenster zeigt ihn eingeklappt
-    const pruef = aufrufe.length || lauf.post.length ? null : abnahme.abnahme(lauf, { letzter: inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n') });
+    const gemessen = aufrufe.length || lauf.post.length || !c.ultra ? null : await videoStand(lauf), pruef = aufrufe.length || lauf.post.length ? null : abnahme.abnahme(lauf, { gemessen, letzter: inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n') });
     anhaengen(c, { role: 'assistant', content: inhalt, _zeit: Date.now(), _stat, ...(pruef ? { _pruefrunde: lauf.abnahmen, _pruefrunden: abnahme.RUNDEN } : {}), ...(_bilder.length ? { _bilder } : {}) });
     lauf.antwort = inhalt;
 
@@ -363,6 +372,8 @@ function hochstufen(lauf, ergebnisse) {
   return { type: 'text', text: tx`[Denkstufe automatisch auf ${c.denken} erhoeht: ${HOCH_NACH} Schritte hintereinander sind fehlgeschlagen. Denk gruendlicher nach, warum, und versuch es dann anders statt gleich.]`, _anzeige: tx`Denkstufe auf ${c.denken} erhöht (${HOCH_NACH} Fehler hintereinander)` };
 }
 
+// Hat das Modell ein Video nachgebaut, misst die App die letzte Fassung selbst gegen die Vorlage, auch wenn es das nie getan hat
+async function videoStand(lauf) { const c = lauf.chat; if (!c.vorlageVideo || !c.ergebnisVideo || !lauf.seitAbnahme) return null; try { return await videoNote(c, c.ergebnisVideo, lauf.ab.signal); } catch { return null; } }
 function nochmalDenken(lauf) { lauf.faellig = true; lauf.runde = RUNDEN[lauf.chat.denken] - 1; lauf.ohneNotiz = 0; }
 // Das Modell hat seine Notizen geschrieben. Die Gedanken dazu bekommt es nicht mehr zu sehen (im Fenster bleiben sie): das haelt das
 // Gespraech kurz. Gemessen: 196 statt 2.182 Tokens neu zu lesen.
@@ -373,6 +384,8 @@ function notiert(lauf, erkenntnisse, offen) {
   // Lange nachgedacht heisst schwere Aufgabe (oder am Limit abgeschnitten): dann mindestens eine Runde zum Gegenpruefen
   const schwer = lauf.runde === 1 && gedacht > (RUNDE_BUDGET[lauf.chat.denken] || Infinity) / 2;
   lauf.faellig = !!lauf.chat.ultra && (offen.length > 0 || schwer) && lauf.runde < RUNDEN[lauf.chat.denken];
+  const kreis = !!lauf.notizAlt && neuesIn([...erkenntnisse], lauf.notizAlt) < NEU_MIN; lauf.notizAlt = [...(lauf.notizAlt || []), ...erkenntnisse, ...offen];
+  if (kreis && lauf.faellig) { lauf.faellig = false; return notizAntwort(offen, false, true); }
   return notizAntwort(offen, lauf.faellig);
 }
 
@@ -382,7 +395,7 @@ async function einWerkzeug(lauf, a, senden, extra = {}) {
   // Kleine Modelle drehen sich manchmal im Kreis: derselbe Aufruf mit demselben Ergebnis wird gemeldet, dann gestoppt
   const schluessel = a.name + JSON.stringify(a.input), alt = lauf.gleich.get(schluessel) || { zahl: 0 };
   if (alt.zahl >= 5) return { inhalt: tx('Nicht ausgefuehrt: derselbe Aufruf lief schon fuenfmal mit demselben Ergebnis. Nimm einen anderen Weg oder frage mit AskUser.'), fehler: true, kurz: tx('Wiederholung gestoppt') };
-  senden({ art: 'werkzeug', id: a.id });
+  senden({ art: 'werkzeug', id: a.id }); if (a.name !== 'Notizen') lauf.notizAlt = null;      // zwischen zwei Notizen wurde gehandelt: wieder von vorn vergleichen
   const info = {};
   if (a.name === 'BrowserClick' || a.name === 'BrowserType') {
     try { Object.assign(info, await browser.rufen('element', { tab: a.input.tab ?? c.tab, element: a.input.element, wo: a.input.wo || (a.input.tab == null || c.wo ? c.wo : null) || 'innen' })); if (a.name === 'BrowserType' && !a.input.enter) { info.kritisch = false; info.beschriftung = ''; } }
@@ -457,20 +470,31 @@ async function ausfuehrer(lauf, { auftrag, schwer }, teil) {
 }
 
 // Wird das Gespraech zu lang, fasst das Modell es zusammen. Die alten Nachrichten bleiben im Fenster sichtbar.
-async function zusammenfassen(lauf) {
+// Beim Nachbau eines Videos ist bauliste.md der Bauplan. Nach dem Kuerzen las das Modell sie nie wieder und baute nur noch, was in der Zusammenfassung stand
+const listeDazu = c => { try { const f = c.vorlageVideo && path.join(c.ordner, 'bauliste.md'); return f && fs.existsSync(f) ? tx`\n\nDEIN BAUPLAN bauliste.md (gilt weiter, jeder Punkt wird gebaut):\n${fs.readFileSync(f, 'utf8').slice(0, 12000)}` : ''; } catch { return ''; } };
+// Geladene Anleitungen gelten weiter. Ohne sie las das Modell nach dem Kuerzen den Quelltext des Baukastens nach: 40.000 statt 5.000 Tokens
+export const skillMerken = (c, n) => { c.skillNamen = [...new Set([...(c.skillNamen || []), n])]; };
+export const eingebaute = c => skills.aktive(c.projekt ? c.ordner : null).filter(x => x.art === 'eingebaut').map(x => x.name);
+// Nur fuer das lokale Modell und nur, solange in diesem Gespraech noch keine Anleitung gilt
+const skillsAutomatisch = c => (!c.modell || c.modell === anbieter.STRATA) && !c.skillNamen?.length && !c.messages.some(m => Array.isArray(m.content) && m.content.some(b => b.type === 'tool_use' && b.name === 'Skill'));
+const skillsDazu = (c, m) => { const n = [...new Set([...(c.skillNamen || []), ...m.flatMap(x => Array.isArray(x.content) ? x.content : []).filter(b => b.type === 'tool_use' && b.name === 'Skill').map(b => String(b.input?.name || ''))])].filter(Boolean).slice(-3); c.skillNamen = n; let frei = 24000, s = ''; for (const x of n) { const t = (() => { try { return skills.laden(x, c.ordner)?.text; } catch { return ''; } })(); if (t && t.length < frei) { s += '\n\n' + t; frei -= t.length; } } return s ? tx`\n\nGELADENE ANLEITUNG (gilt weiter):${s}` : ''; };
+async function zusammenfassen(lauf, zwang = false) {
   const c = lauf.chat; stand(lauf, 'fasst'); await kontextWachsen(lauf);
-  const letzte = c.messages.at(-1), frage = { type: 'text', text: tx('Das Gespraech wird zu lang und wird jetzt durch deine Zusammenfassung ersetzt. Schreibe sie so, dass du ohne das alte Gespraech nahtlos weiterarbeiten kannst: 1. Auftrag und alle Wuensche des Nutzers (woertlich, wo wichtig), 2. was erledigt ist, mit vollstaendigen Dateipfaden, 3. wichtige Erkenntnisse und Fehler, 4. aktueller Stand und der genaue naechste Schritt. Benutze kein Werkzeug.') };
-  const messages = letzte.role === 'user' ? [...c.messages.slice(0, -1), { role: 'user', content: [...(typeof letzte.content === 'string' ? [{ type: 'text', text: letzte.content }] : letzte.content), frage] }] : [...c.messages, { role: 'user', content: [frage] }];
-  const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 10000, frei: jetztFrei(c) - 500, signal: lauf.ab.signal, zusatz: c.denken === 'aus' ? {} : { reasoning_budget_tokens: 1500 } });
+  // Grosse frische Ergebnisse (12 Bildpaare = 21.000 Tokens) passten nicht mehr mit in die Anfrage zum Zusammenfassen: "prompt is too long" (27.12.2026).
+  // Dann nur das Alte zusammenfassen und den letzten Aufruf samt Ergebnis unveraendert dahinter behalten
+  const paar = abtrennen(c.messages, zwang ? Infinity : laenge(c), kontextVon(c)), basis = paar.length ? c.messages.slice(0, -paar.length) : c.messages, frei = paar.length ? kontextVon(c) - (c.tokens || 0) - 1500 : jetztFrei(c) - 500;
+  const letzte = basis.at(-1), frage = { type: 'text', text: tx('Das Gespraech wird zu lang und wird jetzt durch deine Zusammenfassung ersetzt. Schreibe sie so, dass du ohne das alte Gespraech nahtlos weiterarbeiten kannst: 1. Auftrag und alle Wuensche des Nutzers (woertlich, wo wichtig), 2. was erledigt ist, mit vollstaendigen Dateipfaden, 3. wichtige Erkenntnisse und Fehler, 4. aktueller Stand und der genaue naechste Schritt. Benutze kein Werkzeug.') };
+  const messages = letzte.role === 'user' ? [...basis.slice(0, -1), { role: 'user', content: [...(typeof letzte.content === 'string' ? [{ type: 'text', text: letzte.content }] : letzte.content), frage] }] : [...basis, { role: 'user', content: [frage] }];
+  const r = await anfrage({ ziel: zielVon(c), system: lauf.system || anfang(c), tools: werkzeugListe(c), messages, denken: c.denken, maxTokens: 10000, frei, signal: lauf.ab.signal, zusatz: c.denken === 'aus' ? {} : { reasoning_budget_tokens: 1500 } });
   const text = r.inhalt.filter(b => b.type === 'text').map(b => b.text).join('\n').trim();
   if (text.length < 80) throw new Error(tx('Das Gespräch ist fast voll und ließ sich nicht zusammenfassen. Starte ein neues.'));
   // Die letzte Nutzer-Nachricht bleibt woertlich erhalten, falls sie noch unbeantwortet ist
   const offen = letzte.role === 'user' ? letzte.content.filter?.(b => b.type === 'text' && b._anzeige).map(b => b.text).join('\n') : '';
   lauf.auftrag ||= abnahme.auftragText(c.messages, lauf.ab0 || 0);      // fuer die Abnahme am Ende: der Auftrag in den Worten des Nutzers
-  c.archiv.push(...c.messages);
-  c.messages = [{ role: 'user', content: [{ type: 'text', text: tx`[Zusammenfassung des bisherigen Gespraechs]\n${text}\n\n${offen ? tx('Letzte Nachricht des Nutzers: ') + offen : tx('Mach beim naechsten Schritt weiter.')}${c.geladen?.length ? tx('\n\nNachgeladene Werkzeuge, weiter benutzbar:\n') + geladeneTexte(c) : ''}` }], _zusammenfassung: text, _zeit: Date.now() }];
+  c.archiv.push(...basis);
+  c.messages = [{ role: 'user', content: [{ type: 'text', text: tx`[Zusammenfassung des bisherigen Gespraechs]\n${text}\n\n${offen ? tx('Letzte Nachricht des Nutzers: ') + offen : tx('Mach beim naechsten Schritt weiter.')}${c.geladen?.length ? tx('\n\nNachgeladene Werkzeuge, weiter benutzbar:\n') + geladeneTexte(c) : ''}${skillsDazu(c, basis)}${listeDazu(c)}${etappeDazu(c)}` }], _zusammenfassung: text, _zeit: Date.now() }, ...paar];
   c.system = null;                                             // hier wird ohnehin alles neu gelesen: Anweisungen und Skills auffrischen
-  c.tokens = Math.round(text.length / 3) + 4000; speichern(c);
+  c.tokens = Math.round((c.messages[0].content[0].text.length + (paar.length ? JSON.stringify(paar[0].content).length : 0)) / 3) + 4000; speichern(c);
   agent.melden(c.id, { art: 'neu_laden', chat: ansicht(c) });
 }
 export async function jetztZusammenfassen(id) {

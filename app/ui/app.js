@@ -3,7 +3,7 @@ import { markdown, esc } from './markdown.js';
 import { Takt } from './takt.js';
 import * as E from './einstellungen.js';
 import * as B from './browser.js';
-import * as ST from './start.js';
+import * as ST from './start.js'; import * as LADE from './laden.js';
 import { reglerMitWarnung, kurz, KMAX_STRATA, alsK, ausK } from './kontext.js';
 
 const $ = q => document.querySelector(q), ruf = window.qwen.ruf;
@@ -12,7 +12,7 @@ const zahl = n => Math.round(n).toLocaleString(LOKAL);
 const dauer = ms => ms < 60000 ? `${Math.max(1, Math.round(ms / 1000))} s` : `${Math.floor(ms / 60000)} min ${Math.round(ms % 60000 / 1000)} s`;
 const name = p => String(p || '').split(/[\\/]/).filter(Boolean).pop() || '';
 
-let chats = [], chat = null, einst = {}, verb = {}, eigenerPc = false, anhang = [], offeneFrage = null, nachStart = null;
+let chats = [], chat = null, einst = {}, verb = {}, eigenerPc = false, anhang = [], offeneFrage = null, nachStart = null, ladeEnde = false;
 const schritte = new Map();          // Werkzeug-Aufruf -> Zeile im Verlauf
 const takt = new Takt($('#takt canvas'), $('#taktText'));
 const arbeitet = () => !!chat && chat.status !== 'ruhe';
@@ -69,8 +69,8 @@ function verbZeigen(v) {
   const p = v.plugins || { an: 0, zahl: 0, fehler: 0 }; $('[data-v=plugins]').hidden = !p.zahl; setz('plugins', p.an > 0, p.fehler ? `${p.fehler} ${tx('getrennt')}` : `${p.an} ${tx('verbunden')}`); $('[data-v=plugins]').classList.toggle('fehler', p.fehler > 0);
   kopfZeigen(); setz('browser', v.browser, tx(v.browser ? 'verbunden' : 'aus')); setz('whatsapp', v.whatsapp.verbunden, tx(v.whatsapp.verbunden ? v.whatsapp.fern ? 'unterwegs' : 'verbunden' : 'aus'));
   if (v.browser && $('#dialog').open && $('#dialog').dataset.art === 'browser' && $('#dialog .wegweiser')) browserDialog();
-  if (s.an && $('#dialog').open && $('#dialog').dataset.art === 'server') { $('#dialog').close(); if (nachStart) { const f = nachStart; nachStart = null; f(); } else nachDemLaden(); }
-  else if (s.an && war && !war.an && !$('#dialog').open && !arbeitet()) nachDemLaden(true);
+  if (s.an && $('#dialog').open && $('#dialog').dataset.art === 'server') { const f = nachStart; nachStart = null; f?.(); if (!ladeEnde) { ladeEnde = true; LADE.fertig().then(() => { ladeEnde = false; const d = $('#dialog'); if (d.open && d.dataset.art === 'server') d.close(); if (!f) nachDemLaden(); }); } }      // die wartende Nachricht geht sofort raus, das Fenster schliesst nach dem weichen Ende
+  else if (s.an) { if (LADE.laeuft()) LADE.fertig(); if (war && !war.an && !$('#dialog').open && !arbeitet()) nachDemLaden(true); }
 }
 
 // Das Modell ist gerade zum ersten Mal fertig geladen: einmal anbieten, es auf diesen PC abzustimmen. Danach der Browser
@@ -92,7 +92,7 @@ const WAS = {
   PowerShell: i => [i.hintergrund ? tx('Startet im Hintergrund') : tx('Führt aus'), i.command], Process: i => [i.aktion === 'beenden' ? tx('Beendet') : tx('Schaut nach'), i.id], TodoWrite: () => [tx('Aktualisiert den Plan'), ''], AskUser: i => [tx('Fragt dich'), i.frage],
   Computer: i => { const a = i.aktion, p = i.x != null ? ` ${i.x},${i.y}` : ''; return a === 'bild' ? [tx('Schaut auf den Bildschirm'), ''] : a === 'zoom' ? [tx('Schaut genauer hin'), ''] : a === 'tippen' ? [tx('Tippt'), String(i.text || '').slice(0, 60)] : a === 'taste' ? [tx('Drückt'), i.taste] : a === 'schritte' ? [tx('Bedient den PC'), tx`${(i.schritte || []).length} Schritte`] : a === 'fenster' ? [tx('Listet Fenster'), ''] : a === 'elemente' ? [tx('Liest die Bedienelemente'), i.titel || ''] : a === 'fokus' ? [tx('Holt Fenster nach vorne'), i.titel] : [tx('Klickt am PC'), a + p]; },
   WebSearch: i => [tx('Sucht im Web'), i.query], WebFetch: i => [tx('Liest Seite'), host(i.url)], BrowserOpen: i => [tx('Öffnet im Browser'), i.url], BrowserTabs: () => [tx('Listet Tabs'), ''], BrowserRead: i => [tx('Liest im Browser'), i.suche || ''], BrowserClick: i => [tx('Klickt'), `[${i.element ?? ''}]`], BrowserType: i => [tx('Tippt'), i.text], BrowserScroll: i => [tx('Scrollt'), i.richtung], BrowserScreenshot: () => [tx('Sieht sich die Seite an'), ''], BrowserClose: () => [tx('Schließt Tab'), ''],
-  Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageMeasure: i => [tx('Vermisst Bild'), name(i.bild || '')], ImageCrop: () => [tx('Sieht sich Details an'), ''], VideoRecord: i => [tx('Nimmt Video auf'), name(i.ziel || '')], VideoView: i => [tx('Sieht sich Video an'), name(i.datei || '')],
+  Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], MeasureShape: i => [tx('Misst die Form'), i.suche || i.bild], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageTrace: i => [tx('Zeichnet Logo nach'), name(i.bild || '')], ImageMeasure: i => [tx('Vermisst Bild'), name(i.bild || '')], ImageParts: i => [tx('Zerlegt Bild in Teile'), name(i.bild || '')], ImageDepth: i => [tx('Misst Tiefe im Bild'), name(i.bild || '')], ImageCrop: () => [tx('Sieht sich Details an'), ''], VideoRecord: i => [tx('Nimmt Video auf'), name(i.ziel || '')], VideoView: i => [tx('Sieht sich Video an'), name(i.datei || '')], VideoMeasure: i => [tx('Vermisst Vorlage-Video'), name(i.vorlage || '')], VideoCompare: i => [tx('Vergleicht mit dem Vorlage-Video'), name(i.ergebnis || '')], VideoRechnen: () => [tx('Misst und rechnet im Video'), ''],
   ToolSearch: i => [tx('Sucht Werkzeug'), i.suche], Skill: i => [tx('Nutzt Skill'), i.name], SkillSearch: i => [tx('Sucht Skills'), i.suche], SkillInstall: i => [tx('Installiert Skill'), i.quelle], SkillCreate: i => [tx('Legt Skill an'), i.name], McpSearch: i => [tx('Sucht Plugins'), i.suche], McpAdd: i => [tx('Richtet Plugin ein'), i.name], Notizen: () => [SPRACHE === 'en' ? 'Notes' : 'Notizen', '']
 };
 const wasTut = (n, i, plugin, tool) => !plugin && WAS[n] ? WAS[n](i || {}) : [(plugin ? plugin + ': ' : '') + (tool || n).replace(/[_-]+/g, ' '), Object.values(i || {}).filter(x => ['string', 'number'].includes(typeof x)).join(', ')];
@@ -122,7 +122,7 @@ function ergebnis(id, b) {
   const d = schritte.get(id); if (!d) return; const ui = b._ui || {};
   d.classList.remove('laeuft', 'gut', 'fehler'); d.classList.add(ui.fehler || b.is_error ? 'fehler' : 'gut');
   d.querySelector('.kurz').textContent = [tx(ui.kurz || ''), ui.dauer > 1500 ? dauer(ui.dauer) : ''].filter(Boolean).join(', ');
-  const text = typeof b.content === 'string' ? b.content : b.content.filter(x => x.type === 'text').map(x => x.text).join('\n'), bl = Array.isArray(b.content) ? b.content.filter(x => x.type === 'bild') : [];
+  const text = typeof b.content === 'string' ? b.content : b.content.filter(x => x.type === 'text' && !x._folge).map(x => x.text).join('\n'), bl = Array.isArray(b.content) ? b.content.filter(x => x.type === 'bild' && !x._folge) : [];
   if (ui.diff) {
     d.aus.hidden = true; d.innen.append(diffZeigen(ui.diff));
     const zur = el('button', 'neben'); zur.textContent = ui.zurueck ? tx('Rückgängig gemacht') : tx('Rückgängig machen'); zur.disabled = !!ui.zurueck;
@@ -152,7 +152,7 @@ function nachrichtZeigen(m, frisch) {
   const inhalt = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : m.content;
   if (m.role === 'user') {
     for (const b of inhalt) if (b.type === 'tool_result') ergebnis(b.tool_use_id, b);
-    const bl = inhalt.filter(b => b.type === 'bild'), t = inhalt.filter(b => b.type === 'text').map(b => b._anzeige ?? b.text).filter(Boolean).join('\n');
+    const bl = inhalt.filter(b => b.type === 'bild' && !b._folge), t = inhalt.filter(b => b.type === 'text' && !b._folge).map(b => b._anzeige ?? b.text).filter(Boolean).join('\n');
     const ak = inhalt.filter(b => b._datei).map(b => b._datei);
     if (bl.length || t || ak.length) ichZeigen(t, bl, m._von === 'whatsapp', frisch, ak); return;
   }
@@ -415,7 +415,7 @@ function serverDialog(danach) {
   nachStart = typeof danach === 'function' ? danach : null;
   if (verb.server?.startet) return ladeDialog();
   if (!verb.server?.eingerichtet) return einrichten();
-  const d = dialog('server', tx`<h2>Qwen ist noch nicht geladen</h2><p>Das Modell liegt auf der Festplatte und muss in den Speicher. Das dauert etwa eine Minute.</p>
+  const d = dialog('server', tx`<h2>Qwen ist noch nicht geladen</h2><p>Das Modell liegt auf der Festplatte und muss in den Speicher. Das dauert meist unter einer Minute.</p>
     <label><input type="radio" name="ctx" value="128k" ${einst.ctx === '128k' ? 'checked' : ''}><span>128K Kontext<small>Reicht für fast alles und lässt mehr Platz für Tempo</small></span></label>
     <label><input type="radio" name="ctx" value="256k" ${einst.ctx === '256k' ? 'checked' : ''}><span>256K Kontext<small>${einst.kontextWaechst ? tx('Startet schnell mit 128K und wächst, sobald ein Gespräch mehr braucht') : tx('Für sehr lange Gespräche')}</small></span></label>
     <label><input type="radio" name="ctx" value="frei" ${['128k', '256k'].includes(einst.ctx) ? '' : 'checked'}><span>Eigene Größe<small>Von 8K bis 1 Mio Tokens</small></span></label><div data-frei></div>
@@ -462,13 +462,18 @@ function cpuZeigen() {
   const k = f.querySelector('button'); k.textContent = tx('Volle Leistung'); k.onclick = async () => { k.disabled = true; try { const r = await ruf('cpuVoll'); f.querySelector('b').textContent = r.gebremst ? tx('Windows hat die Änderung nicht übernommen') : tx('Die CPU läuft jetzt mit voller Leistung'); f.querySelector('small').textContent = ''; k.hidden = !r.gebremst; } catch (e) { f.querySelector('small').textContent = e.message; } k.disabled = false; };
 }
 let lage = { art: 'aus' };
+// Der Balken im Fenster und die Zahl unten links laufen gemeinsam
+LADE.beiStand(p => {
+  const d = $('#dialog'), b = d.open && d.dataset.art === 'server' && d.querySelector('.balken'), z = p === null ? '' : `${Math.floor(p)} %`; if (b) { const i = b.querySelector('i'); i.classList.toggle('fest', p !== null); i.classList.toggle('glatt', p !== null); i.style.width = p === null ? '' : Math.max(1.5, p) + '%'; let n = d.querySelector('.proz'); if (!n) { n = el('b', 'proz'); b.before(n); }  if (n.textContent !== z) n.textContent = z; }
+  if (verb?.server && !verb.server.an && verb.server.startet) { const e = $('[data-v=server] em'); const w = z ? tx('lädt') + ' ' + z : tx('lädt'); if (e.textContent !== w) e.textContent = w; }
+});
 function lageZeigen(l) {
-  lage = l; if (verb.server) verb.server.lage = l;
+  lage = l; if (verb.server) verb.server.lage = l; if (l.art === 'startet' && l.seit) LADE.an(l.seit, l.dauer); else if (l.art !== 'an') LADE.aus();
   const d = $('#dialog'); if (!d.open || d.dataset.art !== 'server' || !d.querySelector('.was')) return;
   if (l.art === 'fehler') { d.innerHTML = tx(`<h2>Das hat nicht geklappt</h2><p></p><pre class="roh" hidden></pre><div class="knoepfe"><button class="knopf" data-mehr>Einzelheiten</button><button class="knopf" data-rep>Reparieren</button><button class="knopf haupt">Nochmal versuchen</button></div>`); d.querySelector('[data-rep]').onclick = () => { d.close(); E.auf('reparatur'); ruf('reparaturPruefen', true).catch(() => {}); }; d.querySelector('p').textContent = l.text; d.querySelector('[data-mehr]').onclick = async e => { const r = d.querySelector('.roh'); r.hidden = false; r.textContent = await ruf('serverProtokoll'); e.target.remove(); }; d.querySelector('.haupt').onclick = () => serverDialog(nachStart); return; }
   d.querySelector('h2').textContent = l.art === 'laedt' ? tx('Qwen wird eingerichtet') : tx('Qwen wird geladen'); d.querySelector('.was').textContent = l.text || tx('Gleich geht es los');
   cpuZeigen();
-  const i = d.querySelector('.balken i'); i.classList.toggle('fest', l.prozent != null); i.style.width = l.prozent != null ? Math.max(2, l.prozent) + '%' : '';
+  if (!LADE.laeuft()) { const i = d.querySelector('.balken i'); i.classList.remove('glatt'); i.classList.toggle('fest', l.prozent != null); i.style.width = l.prozent != null ? Math.max(2, l.prozent) + '%' : ''; }
   d.querySelector('.klein').textContent = l.art === 'laedt' ? tx('Das dauert je nach Internet eine halbe bis mehrere Stunden. Du kannst die App schließen, sie macht neben der Uhr weiter. Nach einer Unterbrechung geht es dort weiter, wo es aufgehört hat.') : l.zuGross ? tx`${kurz(ausK(l.zuGross.gewollt))} passen nicht in den Speicher dieses PCs. Ich lade mit ${kurz(ausK(l.zuGross.statt))}.`: nachStart ? tx('Deine Nachricht geht danach von allein raus.') : '';
 }
 window.qwen.bei('server_lage', lageZeigen);

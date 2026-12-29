@@ -8,7 +8,7 @@ const [version, ...r] = process.argv.slice(2), nurBauen = r.includes('--nur-baue
 const K = JSON.parse(fs.readFileSync(path.join(app, 'aktualisierung.json'), 'utf8')), ziel = fs.existsSync(path.join(hier, 'ziel.json')) ? JSON.parse(fs.readFileSync(path.join(hier, 'ziel.json'), 'utf8')) : null;   // { github: 'name/arnolds-harness' }
 const halt = t => { console.error('FEHLER: ' + t); process.exit(1); }, lauf = (exe, args, o = {}) => { const p = spawnSync(exe, args, { stdio: 'inherit', ...o }); if (p.status !== 0) halt(`${path.basename(exe)} ist fehlgeschlagen.`); };
 if (!/^\d+\.\d+\.\d+$/.test(version || '')) halt('Version fehlt, zum Beispiel 1.2.0');
-if (!nurHoch) for (const t of ['syntax', 'erkennen', 'hardware', 'update', 'bausteine', 'sprache', 'erweitert', 'reparatur', 'update-ablauf', 'film']) lauf(process.execPath, [path.join(app, 'test', t + '.test.mjs')]);
+if (!nurHoch) for (const t of ['syntax', 'erkennen', 'hardware', 'update', 'bausteine', 'sprache', 'erweitert', 'reparatur', 'update-ablauf', 'film', 'form', 'zuege', 'schnellstart']) lauf(process.execPath, [path.join(app, 'test', t + '.test.mjs')]);
 const pj = path.join(app, 'package.json'), p = JSON.parse(fs.readFileSync(pj, 'utf8'));
 if (nurHoch && version !== p.version) halt(`Gebaut ist ${p.version}, nicht ${version}.`);
 if (version !== p.version) { if (!neuer(version, p.version)) halt(`Die neue Version muss hoeher sein als ${p.version}.`); p.version = version; fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n'); }
