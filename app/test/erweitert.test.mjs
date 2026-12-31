@@ -1,4 +1,5 @@
 // node test/erweitert.test.mjs   Erweiterte Startangaben: was durchgeht und was die App abfaengt
+import './deutsch.mjs';
 import { kontextOk, kleinereStufe, kText, zusatzTeile, erweitertPruefen, startKontext, vollKontext, waechst, engineVersion, aufraeumStand, startLesen, speicherKnapp, freihalten, wachsenSperren } from '../kern/strata.mjs';
 import { suchen } from '../kern/optimieren.mjs';
 import { abnahme, merken } from '../kern/abnahme.mjs';

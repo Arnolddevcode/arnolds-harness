@@ -11,7 +11,7 @@ import { STEUERT } from './computer.mjs';
 // Das Python der Engine ist immer dabei, sobald ein Modell eingerichtet ist
 export const MODI = ['fragen', 'mittel', 'lauto', 'onlydel'];
 
-const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'ImageMeasure', 'ImageDepth', 'Screenshot', 'VideoRecord', 'VideoView', 'VideoMeasure', 'VideoCompare', 'VideoRechnen', 'ImageTrace',
+const FREI = new Set(['System', 'Skill', 'SkillSearch', 'McpSearch', 'Notizen', 'ToolSearch', 'Read', 'Glob', 'Grep', 'TodoWrite', 'AskUser', 'WebSearch', 'Process', 'ImageCrop', 'ImageCompare', 'ImageMeasure', 'ImageDepth', 'Screenshot', 'VideoRecord', 'VideoView', 'VideoMeasure', 'VideoCompare', 'VideoRechnen', 'MaterialSuchen', 'ImageTrace',
   'BrowserTabs', 'BrowserRead', 'BrowserScroll', 'BrowserScreenshot', 'BrowserClose']);
 const GEHEIM = /(\\|\/)(\.ssh|\.aws|\.gnupg|anmeldung)(\\|\/)|(\\|\/)(\.env(\.[^\\/]*)?|creds\.json|token\.txt|tresor\.json|id_(rsa|ed25519)[^\\/]*|login data|cookies|\.credentials\.json)$/i;
 const KAUF = /(kauf|bestell|bezahl|zahlung|\bpay\b|\bbuy\b|checkout|purchase|\border\b|abonn|subscribe|überweis|ueberweis|transfer|löschen|loeschen|\bdelete\b|\bremove\b|entfernen|senden|\bsend\b|absenden|veröffentlich|posten|\bpost\b|publish|teilen|\bshare\b|konto schließen)/i;
@@ -59,6 +59,7 @@ export function regel(name, input) {
 // Ergebnis: { e: 'allow' | 'ask' | 'deny', grund, merken }   merken = Schluessel fuer "in diesem Chat immer erlauben"
 export async function pruefen(chat, name, input, info = {}) {
   if (name === 'Entladen') return pruefen(chat, 'PowerShell', { command: String(input.befehl || '') }, info);   // gleiche Regeln wie jeder Befehl
+  if (name === 'FilmRender') return pruefen(chat, 'PowerShell', { command: `blender.exe -b -P echtfilm.py -- ${String(input.skript || 'film.py').replace(/[;|&`\r\n]/g, ' ')}` }, info);      // fuehrt ein Python-Skript des Modells aus
   const ask = (grund, merken) => merken && chat.erlaubt?.includes(merken) ? { e: 'allow' } : { e: 'ask', grund, merken };
   const modus = chat.modus;
   const datei = input.file_path && path.resolve(chat.ordner, input.file_path);
@@ -70,6 +71,7 @@ export async function pruefen(chat, name, input, info = {}) {
   // Fremde Anleitungen und Programme dauerhaft einrichten: fragt in JEDER Stufe, der Nutzer sieht vorher, was es ist
   if (name === 'SkillInstall') return ask(tx`Skill „${info.vorbereitet?.name}“ installieren.`);
   if (name === 'McpAdd') return ask(input.url ? tx`Plugin „${input.name}“ verbinden: ${host(input.url)} bekommt, was das Modell dorthin schickt.` : tx`Plugin „${input.name}“ einrichten: startet ein fremdes Programm auf deinem PC.`);
+  if (name === 'MaterialLaden') return ask(tx`Freies Material (CC0) von polyhaven.com laden: ${String(input.namen || '').slice(0, 200)}. Je Foto-Himmel rund 25 MB, je Oberflaeche rund 10 MB.`);
   if (name === 'SkillCreate') return modus === 'onlydel' ? { e: 'allow' } : ask(tx('Einen eigenen Skill anlegen, der ab jetzt in jedem Gespräch bereitsteht.'));
   if (mcp.ist(name)) {
     const i = mcp.info(name), wort = i.tool.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ');

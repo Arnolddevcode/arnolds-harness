@@ -16,12 +16,14 @@ import { browser } from './browser.mjs';
 import * as anbieter from './anbieter.mjs';
 import * as computer from './computer.mjs';
 import * as abnahme from './abnahme.mjs';
+import { lokalesModell } from './strata.mjs';
 
 export const agent = { melden: () => {}, fertig: () => {}, frage: () => {}, maxKontext: 256000, geladen: 0, wachsenAb: 0.8 };
 const chats = new Map();      // geladene Gespraeche
 const laeufe = new Map();     // chatId -> { ab, post, offen, status, ... }
 // Der Anfang des Prompts wird je Gespraech einmal gebaut und bleibt dann gleich (Cache des Servers)
-const anfang = c => c.system ||= systemPrompt(c);
+// Wechselt der Nutzer das lokale Modell (Qwen, Inkling), stimmt der Name darin nicht mehr, dann wird er neu gebaut
+const anfang = c => { const n = c.modell && c.modell !== anbieter.STRATA || lokalesModell() === 'qwen' ? '' : lokalesModell(); if (c.system && (c.systemFuer || '') !== n) c.system = null; if (n) c.systemFuer = n; else delete c.systemFuer; return c.system ||= systemPrompt(c); };
 // Welches Modell rechnet? null = Strata auf diesem PC. Wurde ein Modell geloescht, faellt das Gespraech auf Strata zurueck.
 const zielVon = c => c.modell && c.modell !== anbieter.STRATA ? anbieter.ziel(c.modell, c.denken) : null;
 const kontextVon = c => (c.modell && c.modell !== anbieter.STRATA && anbieter.finde(c.modell)?.kontext) || agent.maxKontext;      // ohne Tresor: wird oft gerufen
@@ -192,6 +194,7 @@ export function senden(chatId, { text = '', bilder = [], dateien = [], von = 'ap
   }
   if (!c.messages.length && !c.archiv.length) c.titel = (text.trim().split('\n')[0] || dateien[0]?.name || tx('Bild')).slice(0, 60);
   const neues = neuHinweis(c), blocks = [...inhalt, { type: 'text', text: (von === 'whatsapp' ? tx('[Per WhatsApp vom Nutzer] ') : '') + (s ? sk[2] || tx('Fuehre den Skill aus.') : text || (dateien.length ? tx('Sieh dir den Anhang an.') : tx('Sieh dir das Bild an.'))) + (hinweise.length ? '\n' + hinweise.join('\n') : '') + (neues ? '\n\n' + neues : ''), _anzeige: text }];
+  delete c.befunde;                                            // neuer Auftrag: Auch bisher Ungeloestes bekommt wieder zwei Versuche
   anhaengen(c, { role: 'user', content: blocks, _zeit: Date.now(), _von: von });
   starten(c, von); return { art: 'gestartet' };
 }
@@ -241,7 +244,7 @@ async function vorwaermen(c, lauf) {
 }
 const postBlocks = post => post.flatMap(p => [...p.inhalt, { type: 'text', text: `[${p.von === 'whatsapp' ? tx('Per WhatsApp vom Nutzer') : tx('Waehrend der Arbeit vom Nutzer')}] ${p.text || tx('Bild')}${p.hinweise.length ? '\n' + p.hinweise.join('\n') : ''}`, _anzeige: p.text, _post: true }]);
 const postNachricht = post => ({ role: 'user', content: postBlocks(post), _zeit: Date.now() });
-function postAbholen(lauf) { const p = lauf.post.splice(0); if (p.length) { if (p.some(x => x.von === 'whatsapp')) lauf.von = 'whatsapp'; agent.melden(lauf.chat.id, { art: 'post', post: [] }); } return p; }
+function postAbholen(lauf) { const p = lauf.post.splice(0); if (p.length) { delete lauf.chat.befunde; if (p.some(x => x.von === 'whatsapp')) lauf.von = 'whatsapp'; agent.melden(lauf.chat.id, { art: 'post', post: [] }); } return p; }
 
 // Laenge des Gespraechs: was der Server zuletzt gezaehlt hat plus eine Schaetzung fuer alles, was seitdem dazukam
 function laenge(c) {
@@ -414,7 +417,7 @@ async function einWerkzeug(lauf, a, senden, extra = {}) {
     if (w.merken && f.merken) (c.erlaubt ||= []).push(f.merken);
     await platz(lauf); stand(lauf, 'arbeitet');
   } else if (f.e === 'deny') return { inhalt: f.grund, fehler: true, abgelehnt: true, kurz: 'abgelehnt' };
-  const erg = await benutzen(a.name, a.input, { ...extra, chat: c, signal, geheim, vorbereitet: info.vorbereitet, notiert: (e, o) => notiert(lauf, e, o),
+  const erg = await benutzen(a.name, a.input, { ...extra, chat: c, signal, geheim, wartet: () => lauf.post.length > 0, vorbereitet: info.vorbereitet, notiert: (e, o) => notiert(lauf, e, o),
     ausfuehrer: extra.imAusfuehrer ? undefined : auftrag => ausfuehrer(lauf, auftrag, t => senden({ art: 'werkzeug_teil', id: a.id, text: t.slice(-4000) })),
     teil: t => senden({ art: 'werkzeug_teil', id: a.id, text: t.slice(-4000) }),
     fragen: async (frage, optionen) => { const w = await fragen(lauf, { typ: 'frage', frage, optionen }); await platz(lauf); return w.text || (w.ja ? 'Ja' : tx('Keine Antwort')); } });
@@ -479,6 +482,8 @@ export const eingebaute = c => skills.aktive(c.projekt ? c.ordner : null).filter
 const skillsAutomatisch = c => (!c.modell || c.modell === anbieter.STRATA) && !c.skillNamen?.length && !c.messages.some(m => Array.isArray(m.content) && m.content.some(b => b.type === 'tool_use' && b.name === 'Skill'));
 const skillsDazu = (c, m) => { const n = [...new Set([...(c.skillNamen || []), ...m.flatMap(x => Array.isArray(x.content) ? x.content : []).filter(b => b.type === 'tool_use' && b.name === 'Skill').map(b => String(b.input?.name || ''))])].filter(Boolean).slice(-3); c.skillNamen = n; let frei = 24000, s = ''; for (const x of n) { const t = (() => { try { return skills.laden(x, c.ordner)?.text; } catch { return ''; } })(); if (t && t.length < frei) { s += '\n\n' + t; frei -= t.length; } } return s ? tx`\n\nGELADENE ANLEITUNG (gilt weiter):${s}` : ''; };
 async function zusammenfassen(lauf, zwang = false) {
+  // Ein langes Gespraech aus Qwen passt nach dem Wechsel nicht in Inklings kleines Fenster, auch nicht zum Zusammenfassen
+  if (!zielVon(lauf.chat) && lokalesModell() === 'inkling' && agent.geladen && (lauf.chat.tokens || 0) > agent.geladen * 0.97) throw new Error(tx`Dieses Gespräch ist mit rund ${Math.round(lauf.chat.tokens / 1000)}.000 Tokens zu lang für Inkling, hier passen ${Math.floor(agent.geladen / 1000)}.000. Wechsle unten zu Qwen, fass es dort zusammen oder fang ein neues Gespräch an.`);
   const c = lauf.chat; stand(lauf, 'fasst'); await kontextWachsen(lauf);
   // Grosse frische Ergebnisse (12 Bildpaare = 21.000 Tokens) passten nicht mehr mit in die Anfrage zum Zusammenfassen: "prompt is too long" (27.12.2026).
   // Dann nur das Alte zusammenfassen und den letzten Aufruf samt Ergebnis unveraendert dahinter behalten

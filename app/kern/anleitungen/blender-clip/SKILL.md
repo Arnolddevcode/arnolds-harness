@@ -6,6 +6,8 @@ description: Kurzfilm, Animation oder Clip mit Blender als MP4 bauen (Figur laeu
 
 You write one Python script. `blender_film.py` has finished, tested parts: characters that really walk (feet stay on the ground), look, bend, grab and jump, camera moves, sets, preview and final render. Do not build characters or walk cycles yourself and do not set keyframes by hand.
 
+**A car, product or other finished 3D model (.blend .glb .fbx .obj) in realistic places** (street, city at night, forest, desert, pier, garage, studio ...): do not build it here. Write `film.py` for the tool `FilmRender`, instructions in `SKILLORDNER\..\edit\echt.md` (Read it first). Real light, driving wheels and glowing headlights are finished there. This page is for characters and stories.
+
 ## 1. Plan (short, in your notes)
 - **Story in one sentence** with a beginning, a turn and an end. For 10 s: 3 to 5 beats. Write a table: from second, to second, what happens, what the viewer should notice.
 - **Every action needs time:** walking 1 body height per second, noticing something 0.4 to 0.6 s (head turns first, then the body), bending 0.7 s, grabbing 0.5 s, lifting 0.8 s, joy at least 1.5 s. After every important moment 0.3 s of rest. Something important never happens at the same time as something else important.

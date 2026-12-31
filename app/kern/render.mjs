@@ -1,6 +1,6 @@
 // Rendert ein Befehl mit Blender? Dann muss Qwen vorher aus der Grafikkarte (Werkzeug Entladen), sonst droht ein Absturz des Grafiktreibers.
 import fs from 'node:fs'; import path from 'node:path';
-const RENDER_BEFEHL = /blender[^\n]*(\s-f\s|\s-a(\s|$)|--render-(frame|anim)|render\.render\()/i;
+const RENDER_BEFEHL = /echtfilm\.py(?![^\n]*--nur-(lesen|pruefen))|blender[^\n]*(\s-f\s|\s-a(\s|$)|--render-(frame|anim)|render\.render\()/i;
 // Blender mit --python/-P datei.py: rendert das Skript? (So lief am 20.12. ein ganzer Render an der Sperre vorbei.)
 const RENDER_IM_SKRIPT = /bpy\.ops\.render\.(render|opengl)\s*\(|\.render\.render\s*\(|\b(film_rendern|bild_rendern|rendern|licht_einstellen)\s*\(/;      // auch die Teile aus blender_film.py und blender_bausteine.py
 function rendertSkript(befehl, k, tiefe = 0) {

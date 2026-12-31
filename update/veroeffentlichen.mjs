@@ -8,7 +8,7 @@ const [version, ...r] = process.argv.slice(2), nurBauen = r.includes('--nur-baue
 const K = JSON.parse(fs.readFileSync(path.join(app, 'aktualisierung.json'), 'utf8')), ziel = fs.existsSync(path.join(hier, 'ziel.json')) ? JSON.parse(fs.readFileSync(path.join(hier, 'ziel.json'), 'utf8')) : null;   // { github: 'name/arnolds-harness' }
 const halt = t => { console.error('FEHLER: ' + t); process.exit(1); }, lauf = (exe, args, o = {}) => { const p = spawnSync(exe, args, { stdio: 'inherit', ...o }); if (p.status !== 0) halt(`${path.basename(exe)} ist fehlgeschlagen.`); };
 if (!/^\d+\.\d+\.\d+$/.test(version || '')) halt('Version fehlt, zum Beispiel 1.2.0');
-if (!nurHoch) for (const t of ['syntax', 'erkennen', 'hardware', 'update', 'bausteine', 'sprache', 'erweitert', 'reparatur', 'update-ablauf', 'film', 'form', 'zuege', 'schnellstart']) lauf(process.execPath, [path.join(app, 'test', t + '.test.mjs')]);
+if (!nurHoch) for (const t of ['syntax', 'erkennen', 'hardware', 'update', 'bausteine', 'sprache', 'erweitert', 'reparatur', 'update-ablauf', 'film', 'form', 'zuege', 'welten', 'echt', 'befunde', 'schnellstart', 'lokale']) lauf(process.execPath, [path.join(app, 'test', t + '.test.mjs')]);
 const pj = path.join(app, 'package.json'), p = JSON.parse(fs.readFileSync(pj, 'utf8'));
 if (nurHoch && version !== p.version) halt(`Gebaut ist ${p.version}, nicht ${version}.`);
 if (version !== p.version) { if (!neuer(version, p.version)) halt(`Die neue Version muss hoeher sein als ${p.version}.`); p.version = version; fs.writeFileSync(pj, JSON.stringify(p, null, 2) + '\n'); }
@@ -28,7 +28,11 @@ oeffnen(huelle, K.schluessel);                                // passt der Schlu
 fs.mkdirSync(fertig, { recursive: true }); for (const d of [datei, ALT]) fs.writeFileSync(path.join(fertig, d), b); fs.writeFileSync(path.join(fertig, 'stand.json'), JSON.stringify(huelle));
 console.log(`Fertig: ${path.join(fertig, datei)} (${Math.round(b.length / 1e6)} MB)`);
 if (nurBauen) process.exit(0); if (!ziel) halt('ziel.json fehlt, darum nichts hochgeladen.');
+// Der Quellcode muss VOR der Version oben sein: GitHub haengt "Source code" an den Stand, den main in diesem Moment hat. Bei 1.6.5 zeigte es darum einen halben Tag auf 1.6.0
+const gh = path.join(hier, 'gh', 'bin', 'gh.exe'), ghEnv = { ...process.env, GH_CONFIG_DIR: path.join(hier, 'geheim', 'gh'), GH_PROMPT_DISABLED: '1' };
+const lies = (...a) => { const p = spawnSync(gh, ['api', ...a], { env: ghEnv, encoding: 'utf8' }); if (p.status !== 0) halt('GitHub antwortet nicht: ' + p.stderr); return p.stdout.trim(); };
+const kopf = lies(`repos/${ziel.github}/commits/main`, '--jq', '.sha'), oben = JSON.parse(lies(`repos/${ziel.github}/contents/app/package.json?ref=${kopf}`, '-H', 'Accept: application/vnd.github.raw')).version;
+if (oben !== version) halt(`Auf GitHub liegt noch der Quellcode von ${oben}. Erst: node quellcode.mjs "Was ist neu" --hochladen`);
 // gh legt die Version erst als Entwurf an und schaltet sie frei, wenn beide Dateien oben sind: kein PC sieht je ein halbes Update
-lauf(path.join(hier, 'gh', 'bin', 'gh.exe'), ['release', 'create', 'v' + version, path.join(fertig, datei), path.join(fertig, ALT), path.join(fertig, 'stand.json'), '--repo', ziel.github, '--title', 'Arnolds Harness ' + version, '--notes', notizen || 'Verbesserungen und Korrekturen', '--latest'],
-  { env: { ...process.env, GH_CONFIG_DIR: path.join(hier, 'geheim', 'gh'), GH_PROMPT_DISABLED: '1' } });
+lauf(gh, ['release', 'create', 'v' + version, path.join(fertig, datei), path.join(fertig, ALT), path.join(fertig, 'stand.json'), '--repo', ziel.github, '--title', 'Arnolds Harness ' + version, '--notes', notizen || 'Verbesserungen und Korrekturen', '--latest', '--target', kopf], { env: ghEnv });
 for (const adr of K.adressen) { const x = oeffnen(await (await fetch(adr.replace(/\/?$/, '/') + 'stand.json', { cache: 'no-store' })).json(), K.schluessel); console.log(x.version === version ? `Online: Version ${version} ist sichtbar unter ${adr}` : 'ACHTUNG: online steht noch Version ' + x.version); }

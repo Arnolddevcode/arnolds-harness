@@ -1,4 +1,5 @@
 // node test/film.test.mjs   MP4-Aufbau und die Auffaelligkeiten beim Ansehen. Die Aufnahme selbst braucht Electron
+import './deutsch.mjs';
 import { mp4 } from '../kern/mp4.mjs'; import { auffaelliges } from '../kern/film.mjs';
 let falsch = 0; const ok = (n, f) => { try { f(); console.log('ok    ', n); } catch (e) { falsch++; console.log('FEHLER', n, e.message); } }, soll = (w, t) => { if (!w) throw new Error(t); };
 const boxen = (b, a = 0, e = b.length) => { const l = []; while (a < e) { const n = b.readUInt32BE(a); l.push([b.toString('latin1', a + 4, a + 8), a, n]); if (n < 8) throw new Error('Laenge ' + n); a += n; } if (a !== e) throw new Error('Rest'); return l; };

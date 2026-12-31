@@ -35,9 +35,15 @@ export const ARNOLD = [
   { stufe: 'quality', name: 'Arnold Quality', id: 'GSQ-RCO-Q4_K_S', ab: 22 }
 ];
 export const GRUND = 'Qwen4-35B-A3B';
+// ---------- Inkling 2 Mini, das zweite lokale Modell ----------
+// Nutzerwunsch 30.12.2026. Klickt auf Bildschirmfotos genauer als Qwen (13 statt 8 von 16), schreibt aber dreimal langsamer. Liegt in ..\\inkling, mit eigenen Ordnern
+// fuer Strata, damit Qwens Profile unberuehrt bleiben. Es laeuft immer nur eines der beiden, auf demselben Port. Werte gemessen, siehe ..\\inkling\\TEMPO.md:
+// karte = GB Experten auf der Karte. Mehr Experten sind LANGSAMER, dann passt der Gespraechsspeicher nicht mehr daneben. haeppchen = Tokens je Leseschritt.
+export const INKLING = { id: 'INKLING-2-MINI-IQ2_S', name: 'Inkling 2 Mini', echt: 'Inkling-2-Mini 26B, IQ2_S', datei: 'Inkling-2-Mini-GSQ-RCO-IQ2_S.gguf', label: 'Inkling IQ2_S', kontext: 48, karte: 2.4, haeppchen: 2048, platte: 2, lesen: 0.57 };
+const INK_ORDNER = path.join(SYSTEM, 'inkling'), inkEngine = l => path.join(l, 'Strata', 'components', 'shapes', 'inkling2', 'engine');
 const quant = id => String(id || '').replace('GSQ-RCO-', '');
 // { name: 'Arnold Fast', echt: 'Qwen4-35B-A3B, IQ2_S' }; andere Fassungen heissen wie das Grundmodell
-export const modellName = id => ({ name: ARNOLD.find(a => a.id === id)?.name || GRUND, echt: id ? `${GRUND}, ${quant(id)}` : GRUND });
+export const modellName = id => id === INKLING.id ? { name: INKLING.name, echt: INKLING.echt, kurz: 'Inkling', lesen: INKLING.lesen } : ({ name: ARNOLD.find(a => a.id === id)?.name || GRUND, echt: id ? `${GRUND}, ${quant(id)}` : GRUND });
 const ruf = (exe, args, o = {}) => new Promise(res => execFile(exe, args, { windowsHide: true, maxBuffer: 4e6, timeout: 30000, ...o }, (e, out) => res(e ? '' : out)));
 
 // ---------- Hardware ----------
@@ -74,7 +80,11 @@ export function modelle(hw) {
 
 // ---------- Ordner ----------
 const EIGEN = !GEPACKT && !process.env.QWEN_STRATA_TEST && fs.existsSync(path.join(SYSTEM, 'strata_neu', 'control', 'strata.py'));
+// Welches der beiden lokalen Modelle ist gewaehlt? Fehlt Inkling auf der Platte, gilt immer Qwen
+export const inklingDa = () => EIGEN && fs.existsSync(path.join(INK_ORDNER, 'modell', INKLING.datei)) && fs.existsSync(inkEngine(path.join(INK_ORDNER, 'localappdata')));
+export const lokalesModell = () => einst.lokalModell === 'inkling' && inklingDa() ? 'inkling' : 'qwen';
 export function ort() {
+  if (EIGEN && lokalesModell() === 'inkling') { const i = INK_ORDNER; return { eigen: true, inkling: true, control: path.join(SYSTEM, 'strata_neu', 'control'), lokal: path.join(i, 'localappdata'), roaming: path.join(i, 'appdata'), home: path.join(i, 'home'), daten: path.join(i, 'daten'), datei: path.join(i, 'modell', INKLING.datei), modell: INKLING.id }; }
   if (EIGEN) { const s = path.join(SYSTEM, 'strata_neu'); return { eigen: true, control: path.join(s, 'control'), lokal: path.join(s, 'localappdata'), roaming: path.join(s, 'appdata'), home: path.join(s, 'home'), daten: path.join(SYSTEM, 'strata_trial', 'data'), modell: 'GSQ-RCO-IQ2_S' }; }
   const s = einst.strata; if (!s?.ordner) return null;
   const p = path.join(s.ordner, 'programm');
@@ -122,10 +132,10 @@ export async function engineUmziehen(o) {
 // Strata holt sich sonst bei jedem Start still die neueste Engine. Wir bleiben bei der, die zum App-Update getestet wurde: Ist mindestens
 // ENGINE_AB da, zeigt die Update-Quelle auf einen leeren Ordner. Dieselbe Quelle liefert aber auch Modelle und Drafter: Darum gilt das nur, wenn genau
 // diese Zusammenstellung hier schon einmal lief (einst.engineLief), nie beim Einrichten.
-export const ENGINE_AB = '0.1.89';
+export const ENGINE_AB = '0.1.89', INK_ENGINE_AB = '0.1.83';      // Inkling hat eine eigene Engine mit eigener Zaehlung
 const zahl = v => String(v).split('.').reduce((n, x) => n * 1000 + Number(x), 0);
 export function engineVersion(namen) { return namen.map(n => /^(\d+\.\d+\.\d+)-/.exec(n)?.[1]).filter(Boolean).sort((a, b) => zahl(b) - zahl(a))[0] || null; }
-const engineWurzel = o => path.join(o.marke === 'amd' ? engineOrdner(o.ordner) : path.join(o.lokal, 'Strata', 'components'), 'shapes', 'q4_lite', 'engine');
+const engineWurzel = o => o.inkling ? inkEngine(o.lokal) : path.join(o.marke === 'amd' ? engineOrdner(o.ordner) : path.join(o.lokal, 'Strata', 'components'), 'shapes', 'q4_lite', 'engine');
 // Was der neuesten Engine laut ihrer eigenen Liste fehlt. Virenscanner loeschen gern nur strata.exe: Der Ordner bleibt stehen, Strata haelt die Engine
 // fuer vorhanden und laedt sie nicht nach. Gibt { ordner, version, fehlt: [Dateien] } zurueck
 export function engineTeile(wurzel = ort() && engineWurzel(ort())) {
@@ -133,7 +143,7 @@ export function engineTeile(wurzel = ort() && engineWurzel(ort())) {
   const l = n.filter(x => x.startsWith(v + '-')).map(x => { const d = path.join(wurzel, x); let f; try { f = JSON.parse(fs.readFileSync(path.join(d, 'engine-component.json'), 'utf8')).files; } catch {} return { ordner: d, version: v, fehlt: !Array.isArray(f) ? ['engine-component.json'] : f.filter(y => { try { return fs.statSync(path.join(d, y.path)).size !== y.bytes; } catch { return true; } }).map(y => y.path) }; });
   return l.find(x => !x.fehlt.length) || l[0];
 }
-function engineFest(o) { const t = engineTeile(engineWurzel(o)); return !!t.version && !t.fehlt.length && zahl(t.version) >= zahl(ENGINE_AB); }
+function engineFest(o) { const t = engineTeile(engineWurzel(o)); return !!t.version && !t.fehlt.length && zahl(t.version) >= zahl(o.inkling ? INK_ENGINE_AB : ENGINE_AB); }
 // So viel RAM bleibt neben dem Modell frei. Mit 1 GB laeuft 128K gut; bei 256K fehlte am 22.12.2026 danach der Platz fuer die Lesepuffer der
 // Engine ("host buffers or events for a chunk"), sie brach beim Laden ab. mehr: zweiter Versuch nach einem Fehlstart
 export const freihalten = (ctx, mehr = 0) => (kZahl(ctx) > kZahl(KLEIN) ? 2 : 1) + mehr;
@@ -144,6 +154,9 @@ function umgebung(o, fest, frei = 1) {
   if (o.marke === 'amd') e.STRATA_COMPONENTS_DIR = engineOrdner(o.ordner);
   if (os.totalmem() < 28 * 2 ** 30) e.STRATA_RESIDENT_HEADROOM_GIB = String(frei);
   if (fest && engineFest(o)) e.STRATA_UPDATE_FEED = path.join(TMP, 'keine-engine-updates');
+  // EXACT=0: ausgelagerte Teile rechnet der Prozessor. Ohne die Vorgabe misst die Engine das bei jedem Start neu (gut 20 s), hier war er in allen 28 Messlaeufen rund doppelt so schnell
+  if (o.inkling) e.STRATA_INK_EXACT = '0';
+  if (o.inkling) e.STRATA_INK_THREADS = String(os.cpus().length);      // ab Werk rechnet nur die Haelfte der Kerne mit (gemessen: 6,1 -> 4,8 s Prozessorzeit)
   if (o.marke !== 'amd') try { Object.assign(e, schnell.hilfe(path.join(DATEN, 'strata-hilfe'))); } catch {}      // ohne geht es auch, nur langsamer
   return e;
 }
@@ -257,7 +270,7 @@ export const waechstAn = () => einst.kontextWaechst ?? os.totalmem() < 40 * 2 **
 // Gewachsen wird in Stufen, damit ein Gespraech mit 150K Tokens nicht gleich den Speicher fuer 1 Mio belegt.
 // deckel: So viel ging wirklich. Klappte eine Stufe nicht, bleibt es bis zum naechsten Laden durch den Nutzer dabei
 let deckel = null; export const wachsenSperren = v => { deckel = v === true ? KLEIN : v || null; };
-const zielK = () => Math.min(kontextOk(einst.ctx) ? kZahl(einst.ctx) : 128, deckel ? kZahl(deckel) : Infinity);
+const zielK = () => lokalesModell() === 'inkling' ? INKLING.kontext : Math.min(kontextOk(einst.ctx) ? kZahl(einst.ctx) : 128, deckel ? kZahl(deckel) : Infinity);
 export const waechst = () => waechstAn() && zielK() > kZahl(KLEIN);
 export const vollKontext = () => zielK() * 1024;
 export const WACHSEN_AB = 0.8;                                // so voll darf der kleine Kontext werden (Rest: Denken und Antwort)
@@ -312,7 +325,7 @@ export function hipNummer(text, name) {
   const da = l.filter(k => k.geht), gut = da.filter(k => !k.intern), reihe = (gut.length ? gut : da).sort((a, b) => b.gb - a.gb || a.nr - b.nr);
   return (reihe.find(k => name && gleich(k.name) === gleich(name)) || reihe[0])?.nr ?? null;
 }
-const installDatei = o => path.join(o.lokal, 'Strata', 'install', `strata-${FAMILIE}-${o.modell.toLowerCase()}.json`);
+const installDatei = o => path.join(o.lokal, 'Strata', 'install', o.inkling ? 'strata-inkling-2-mini-custom-inkling-iq2-s.json' : `strata-${FAMILIE}-${o.modell.toLowerCase()}.json`);
 async function hipFragen(o) {
   const w = engineOrdner(o.ordner); if (!fs.existsSync(w)) return null;
   const l = (await fs.promises.readdir(w, { recursive: true }).catch(() => [])).filter(f => /hip[^\\/]*[\\/]strata-device\.exe$/i.test(f)).map(f => path.join(w, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
@@ -357,9 +370,9 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
   if (kind || abbruch || ['raeumt', 'startet', 'laedt'].includes(lage.art)) return;
   const o = ort(); if (!o) throw new Error(tx('Das Modell ist noch nicht eingerichtet.'));
   const da = await gesund(); if (da) { setze({ art: 'an', text: '' }); return; }
-  ctx = kontextOk(ctx) ? ctx : startKontext(); const ctx0 = ctx;
+  ctx = kontextOk(ctx) && !o.inkling ? ctx : startKontext(); const ctx0 = ctx, feld = n => o.inkling ? n + 'Inkling' : n, stelle = c => (o.inkling ? 'inkling-' : '') + c;      // beide Modelle merken sich ihren Start getrennt
   abbruch = new AbortController(); protokoll.length = 0; lage.fehlerZeile = null; lage.zuGross = null; seit = Date.now();
-  setze({ art: neu ? 'laedt' : 'startet', text: neu ? tx('Wird vorbereitet') : tx('Wird gestartet'), prozent: null, resident: null, tps: null, gestartet: true, marke: o.marke, seit, dauer: einst.startDauer || 35000 });
+  setze({ art: neu ? 'laedt' : 'startet', text: neu ? tx('Wird vorbereitet') : tx('Wird gestartet'), prozent: null, resident: null, tps: null, gestartet: true, marke: o.marke, seit, dauer: einst[feld('startDauer')] || (o.inkling ? 50000 : 35000) });
   try {
     if (!o.eigen) await controlHolen(o, abbruch.signal);
     if (o.eigen && aufraeumen && !process.env.QWEN_OHNE_AUFRAEUMEN) {
@@ -370,19 +383,21 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
         const fertig = c => { lage.aufraeumen = aufraeumStand(c, err); if (lage.aufraeumen !== 'ok') zeile(tx('RAM-Aufräumen fehlgeschlagen: ') + (err.trim().split(/\r?\n/)[0] || c)); res(); }; p.on('error', e => { err = e.message; fertig(1); }); p.on('close', fertig); });
       if (tief) await sauber; else await Promise.race([sauber, new Promise(r => setTimeout(r, 1500))]);
     }
-    abbruch.signal.throwIfAborted(); bildAufloesung(o); lernenSetzen(o); lage.adapter = adapterSetzen(o);
+    abbruch.signal.throwIfAborted(); if (o.inkling) lage.adapter = false; else { bildAufloesung(o); lernenSetzen(o); lage.adapter = adapterSetzen(o); }
     seit = Date.now(); setze({ art: neu ? 'laedt' : 'startet', text: tx('Das Modell wird in den Speicher geladen'), prozent: null, seit });      // erst ab hier laeuft der Balken, nicht waehrend der Windows-Abfrage
     await engineUmziehen(o);
     if (o.marke === 'amd') hipSetzen(o, await hipFragen(o));
     const gpu = o.marke === 'nvidia' ? await cudaNummer(einst.strata?.karte) : null;
     const e = { ...erweitert(), ...werte };                      // werte: Versuch von „Für diesen PC optimieren“, nicht gespeichert
-    const args = () => ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', ctx, '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
+    const inkArgs = () => ['launch', '--family', 'inkling-2-mini', '--model-path', o.datei, '--custom-label', INKLING.label, '--data-dir', o.daten, '--context', ctx, '--parallel', '1', '--vision', e.bild === 'off' ? 'off' : 'cpu', '--drafting', 'off',
+      '--set', `vram-experts-gb=${(INKLING.karte - (klick.an() ? klick.RESERVE / 1024 : 0)).toFixed(2)}`, '--set', `chunk=${INKLING.haeppchen}`, '--set', `conversation-cache-gb=${INKLING.platte}`, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes', ...zusatz];
+    const args = () => o.inkling ? inkArgs() : ['launch', '--family', FAMILIE, '--model', o.modell, '--data-dir', o.daten, '--context', ctx, '--parallel', '1', '--vision', e.bild, '--tune', 'skip', '--access', 'local', '--port', PORT, '--no-tui', '--yes',
       ...(o.marke ? ['--backend', o.marke] : []), ...(gpu !== null ? ['--gpu', gpu] : []), ...(e.drafting !== 'standard' ? ['--drafting', e.drafting] : []), ...(e.kv !== 'standard' ? ['--kv', e.kv] : []),
       ...(reserve(e) ? ['--set', `vram-reserve-mib=${reserve(e)}`] : []), ...(e.kerne ? ['--set', `pool-workers=${e.kerne}`] : []), ...zusatzTeile(e.zusatz), ...zusatz];
     const wach = o.marke !== 'amd' && process.platform === 'win32' ? spawn(path.join(SYS32, 'nvidia-smi.exe'), ['--query-gpu=index', '--format=csv,noheader', '-lms', '500'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {}) : null;      // haelt die Karte wach, sonst schlaeft sie zwischen Stratas Fragen immer wieder ein
-    wecker = wach; let mehr = 0; const satz = [o.modell, e.drafting, e.bild].join('/'), fest = !neu && einst.engineLief === satz;
+    wecker = wach; let mehr = 0; const satz = [o.modell, e.drafting, e.bild].join('/'), fest = !neu && einst[feld('engineLief')] === satz;
     const kurzweg = !zusatz.length && !Object.keys(werte).length && !(einst.schnellFehler?.zahl > 1 && einst.schnellFehler.engine === engineTeile(engineWurzel(o)).version), karten = await kartenKennung(), teile = () => { const t = engineTeile(engineWurzel(o)); return { args: args(), lokal: o.lokal, roaming: o.roaming, control: o.control, installDatei: installDatei(o), engine: [t.version, t.ordner], dateien: modellDateien().map(x => x.p), ram: os.totalmem(), karten }; };
-    const merk = einst.schnellstart?.[ctx], istGleich = () => { try { return schnell.erlaubt(merk, schnell.finger(merk.profil, teile())); } catch { return false; } };
+    const merk = einst.schnellstart?.[stelle(ctx)], istGleich = () => { try { return schnell.erlaubt(merk, schnell.finger(merk.profil, teile())); } catch { return false; } };
     const einmal = (befehl = null) => new Promise((res, rej) => {
       kind = strata(o, befehl || args(), fest, freihalten(ctx, mehr)); let rest = '';
       const lies = d => { rest += d; const l = rest.split(/\r?\n|\r/); rest = l.pop(); if (rest.length > 4000) rest = ''; l.filter(x => x.trim()).forEach(deuten); };
@@ -392,7 +407,7 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
     // Schnellstart: Hat sich nichts geaendert, fuehrt Stratas Dienst das gemerkte Profil direkt aus. Liegt ein Rest vom letzten Mal da (PC bei geladenem Modell ausgeschaltet, Absturz), raeumt Strata ihn vorher selbst auf. Klappt das nicht, laeuft der ausfuehrliche Weg
     let schonDa = false; if (kurzweg && fest && istGleich() && await resteWeg(o, merk.profil)) {
       setze({ dauer: merk.dauer }); try { schonDa = await dienst(o, merk.profil, freihalten(ctx)); } catch (e) { if (abbruch.signal.aborted) throw e; }
-      if (!schonDa) { zeile(tx('Der Schnellstart ging nicht, jetzt der ausführliche Start')); delete einst.schnellstart[ctx]; const ev = engineTeile(engineWurzel(o)).version; einst.schnellFehler = { zahl: (einst.schnellFehler?.engine === ev ? einst.schnellFehler.zahl : 0) + 1, engine: ev }; await anhalten(o); /* zweimal gescheitert: mit dieser Engine nicht mehr versuchen */ lage.fehlerZeile = null; seit = Date.now(); setze({ dauer: einst.startDauer || 35000, seit }); }
+      if (!schonDa) { zeile(tx('Der Schnellstart ging nicht, jetzt der ausführliche Start')); delete einst.schnellstart[stelle(ctx)]; const ev = engineTeile(engineWurzel(o)).version; einst.schnellFehler = { zahl: (einst.schnellFehler?.engine === ev ? einst.schnellFehler.zahl : 0) + 1, engine: ev }; await anhalten(o); /* zweimal gescheitert: mit dieser Engine nicht mehr versuchen */ lage.fehlerZeile = null; seit = Date.now(); setze({ dauer: einst[feld('startDauer')] || (o.inkling ? 50000 : 35000), seit }); }
     }
     for (let versuch = 1; !schonDa; versuch++) {
       try { await einmal(); break; } catch (e) {
@@ -405,16 +420,16 @@ export async function starten({ tief = false, einrichten: neu = false, zusatz = 
       }
     }
     if (!(await warten(60000))) throw new Error(lage.fehlerZeile || tx('Der Server antwortet nicht.'));
-    if (bildAufloesung(o)) {
+    if (!o.inkling && bildAufloesung(o)) {
       setze({ text: tx('Die Bilderkennung wird eingestellt, dafür lädt das Modell noch einmal'), prozent: null });
       await anhalten(o); abbruch.signal.throwIfAborted(); await einmal();
       if (!(await warten(60000))) throw new Error(lage.fehlerZeile || tx('Der Server antwortet nicht.'));
     }
     kontextGeladen((await gesund())?.max_context);
-    if (einst.engineLief !== satz) { einst.engineLief = satz; einstSpeichern(); }
+    if (einst[feld('engineLief')] !== satz) { einst[feld('engineLief')] = satz; einstSpeichern(); }
     if (!o.eigen) { einst.strata.fertig = true; einstSpeichern(); }
     // Diesen Start merken: naechstes Mal genuegt der kurze Weg
-    if (kurzweg && ctx === ctx0) try { const profil = schonDa ? merk.profil : schnell.profilSuchen(o.lokal, o.roaming, seit); if (profil) { (einst.schnellstart ||= {})[ctx] = { profil, finger: schnell.finger(profil, teile()), zeit: schonDa ? merk.zeit : Date.now(), dauer: Date.now() - seit }; if (schonDa) delete einst.schnellFehler; else einst.startDauer = Date.now() - seit; einstSpeichern(); } } catch (e) { console.error('schnellstart: ' + e.message); }
+    if (kurzweg && ctx === ctx0) try { const profil = schonDa ? merk.profil : schnell.profilSuchen(o.lokal, o.roaming, seit); if (profil) { (einst.schnellstart ||= {})[stelle(ctx)] = { profil, finger: schnell.finger(profil, teile()), zeit: schonDa ? merk.zeit : Date.now(), dauer: Date.now() - seit }; if (schonDa) delete einst.schnellFehler; else einst[feld('startDauer')] = Date.now() - seit; einstSpeichern(); } } catch (e) { console.error('schnellstart: ' + e.message); }
     setze({ art: 'an', text: '', prozent: null }); logLesen(true); brueckeStarten(o);
   } catch (e) {
     const gestoppt = abbruch?.signal.aborted; setze({ art: gestoppt ? 'aus' : 'fehler', text: gestoppt ? '' : e.message, prozent: null });
@@ -445,7 +460,7 @@ export function startLesen(text) {
 }
 // ---------- Fuer die Reparatur ----------
 export const serverPort = Number(PORT), serverGesund = () => gesund();
-export function modellDateien() { const o = ort(), l = [], geh = (d, t = 0) => { let e; try { e = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of e) { const p = path.join(d, x.name); if (x.isDirectory() && t < 4) geh(p, t + 1); else if (/\.(gguf|strata)$/i.test(x.name)) l.push({ p, g: fs.statSync(p).size }); } }; if (o) geh(path.join(o.daten, 'models')); return l; }
+export function modellDateien() { const o = ort(); if (o?.inkling) { const d = path.dirname(o.datei); try { return fs.readdirSync(d).filter(f => /\.(gguf|strata|safetensors)$/i.test(f)).map(f => ({ p: path.join(d, f), g: fs.statSync(path.join(d, f)).size })); } catch { return []; } } const l = [], geh = (d, t = 0) => { let e; try { e = fs.readdirSync(d, { withFileTypes: true }); } catch { return; } for (const x of e) { const p = path.join(d, x.name); if (x.isDirectory() && t < 4) geh(p, t + 1); else if (/\.(gguf|strata)$/i.test(x.name)) l.push({ p, g: fs.statSync(p).size }); } }; if (o) geh(path.join(o.daten, 'models')); return l; }
 export async function engineNeu() { const o = ort(); if (!o || o.eigen) throw new Error(tx('Auf diesem PC wird die Engine von Hand gepflegt.')); const t = engineTeile(); await stoppen().catch(() => {}); if (t.fehlt.length) fs.rmSync(t.ordner, { recursive: true, force: true }); if (!t.fehlt.length || !fs.existsSync(path.join(o.control, 'strata.py')) || !python()) fs.rmSync(o.control, { recursive: true, force: true }); delete einst.engineLief; einstSpeichern(); starten().catch(() => {}); return tx('Die Engine wird neu geladen, danach startet das Modell.'); }
 export const startInfo = () => { const o = ort(); return startLesen(o ? engineProtokoll(o) : ''); };
 export async function stoppen() {
@@ -458,6 +473,19 @@ export async function stoppen() {
   if (o.eigen && await gesund()) await ruf('powershell.exe', ['-NoProfile', '-File', path.join(SYSTEM, 'stop_qwen4.ps1')], { timeout: 60000 });
   setze({ art: 'aus', text: '', resident: null, tps: null, gestartet: false });
 }
+// ---------- Zwischen den lokalen Modellen wechseln ----------
+export const lokale = () => inklingDa() ? [{ id: 'qwen', ...modellName('GSQ-RCO-IQ2_S') }, { id: 'inkling', ...modellName(INKLING.id) }].map(m => ({ ...m, an: m.id === lokalesModell() })) : [];
+// Gibt true zurueck, wenn gewechselt wurde. Das alte Modell verlaesst zuerst den Speicher, denn stoppen() fragt ort(), und das zeigt danach schon auf das neue
+export async function lokalWaehlen(id) {
+  if (!lokale().some(m => m.id === id)) throw new Error(tx('Unbekanntes Modell.')); if (id === lokalesModell()) return false;
+  if (kind || abbruch || await gesund()) await stoppen();
+  einst.lokalModell = id; geladen = null; deckel = null; logDatei = null; einstSpeichern(); return true;
+}
+// Laeuft schon ein Server (von Hand oder von einem frueheren Start), zaehlt, was er meldet
+export function lokalErkennen(g) {
+  const ist = !g?.family ? null : /inkling/i.test(g.family) ? 'inkling' : 'qwen'; if (!ist || ist === lokalesModell() || ist === 'inkling' && !inklingDa() || kind || abbruch || lage.art === 'stoppt') return false;
+  einst.lokalModell = ist; geladen = null; logDatei = null; einstSpeichern(); return true;
+}
 function brueckeStarten(o) {                                  // WhatsApp gibt es nur auf diesem PC, und nur nach eigener Anmeldung
   const wa = path.join(SYSTEM, 'whatsapp'); if (!o.eigen || process.env.QWEN_OHNE_WA || !fs.existsSync(path.join(wa, 'bot.mjs')) || !fs.existsSync(path.join(wa, 'anmeldung', 'creds.json'))) return;
   fetch('http://127.0.0.1:8097/status', { signal: AbortSignal.timeout(1500) }).catch(() => {
@@ -469,12 +497,12 @@ function brueckeStarten(o) {                                  // WhatsApp gibt e
 let logDatei = null, logPos = 0;
 export function logLesen(vonVorn) {
   const o = ort(); if (!o) return;
-  const f = path.join(o.lokal, 'Strata', 'launch', `${o.modell.toLowerCase()}-${geladen || startKontext()}.engine.log`);
+  const f = o.inkling ? path.join(o.lokal, 'Strata', 'runtime', `launch-sq-10-${INKLING.kontext}k.server.log`) : path.join(o.lokal, 'Strata', 'launch', `${o.modell.toLowerCase()}-${geladen || startKontext()}.engine.log`);
   if (f !== logDatei || vonVorn) { logDatei = f; logPos = 0; }
   let gr; try { gr = fs.statSync(f).size; } catch { return; }
   if (gr === logPos) return; if (gr < logPos) logPos = 0;
   const von = Math.max(logPos, gr - 400000), b = Buffer.alloc(gr - von), h = fs.openSync(f, 'r'); fs.readSync(h, b, 0, b.length, von); fs.closeSync(h); logPos = gr;
-  let t = b.toString('utf8'); const i = t.lastIndexOf('engine started'), neu = {}; if (i > 0) t = t.slice(i);      // nur der laufende Server zaehlt
+  let t = b.toString('utf8'); if (o.inkling) { const s = [...t.matchAll(/done: (\d+) tokens in [\d.]+ s \(([\d.]+) tok\/s\)/g)].filter(m => m[1] > 20).at(-1); if (s) { lage.zuletzt = Date.now(); setze({ tps: Number(s[2]) }); } return; } const i = t.lastIndexOf('engine started'), neu = {}; if (i > 0) t = t.slice(i);      // nur der laufende Server zaehlt
   const r = [...t.matchAll(/resident RAM(?: mode)?: ([\d.]+) GiB of experts in RAM/g)].at(-1), s = [...t.matchAll(/(\d+) generated in (\d+) ms \(([\d.]+) tok\/s\)/g)].filter(m => m[1] > 20).at(-1);
   if (r) neu.resident = Number(r[1]); if (s) { neu.tps = Number(s[3]); lage.zuletzt = Date.now(); } if (r || s) setze(neu);
 }

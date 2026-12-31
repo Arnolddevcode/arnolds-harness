@@ -1,4 +1,5 @@
 // node test/syntax.test.mjs   Syntaxpruefung nach dem Schreiben: findet Kaputtes mit Zeile, schweigt bei allem Gueltigen
+import './deutsch.mjs';
 import { syntax } from '../kern/syntax.mjs';
 let falsch = 0; const ok = async (n, d, t, zeile) => { const f = await syntax(d, t), gut = zeile === null ? !f : f && (zeile === undefined || f.zeile === zeile); if (!gut) falsch++; console.log(gut ? 'ok    ' : 'FEHLER', n, gut ? '' : JSON.stringify(f)); };
 await ok('JS gueltig', 'a.js', 'const a = 1;\nlet b = a?.c ?? 2;', null);

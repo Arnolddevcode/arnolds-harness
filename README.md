@@ -1,4 +1,4 @@
-<p align="center"><img src="images/banner-1.6.5.png" alt="Arnolds Harness 1.6.5. Rebuilds your video edits. Runs entirely on your own PC."></p>
+<p align="center"><img src="images/banner-1.6.6.png" alt="Arnolds Harness 1.6.6. Films with real light. Runs entirely on your own PC."></p>
 
 <p align="center">
 <a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=version&color=f2b84b&labelColor=14232a" alt="Version"></a>
@@ -18,7 +18,29 @@
 
 <p align="center"><b>One prompt each. Built by a local model on a laptop with 8 GB of graphics memory.</b><br>The café took 33 minutes, the station 46. Both use the 3D kit that comes with 1.6.0: it measures the scene and tells the model what floats, is hidden or gets cut off.</p>
 
-## New in 1.6.5: it rebuilds video edits
+## New in 1.6.6: films with real light
+
+Give the model a reference video and your own 3D models and say that it should look realistic. The app measures the reference, the model writes a short film script with places, time of day, weather and camera, and [Blender](https://www.blender.org) renders it on your graphics card.
+
+<p align="center"><img src="images/film-real.gif" width="62%" alt="Two cars in a burning field, an empty room, a meadow at sunset, on a pier, in a yellow corridor and in a cave with lava, their headlights blinking to the beat"></p>
+
+<p align="center"><b>Written by the local model alone, in 75 minutes on the same 8 GB laptop.</b><br>33 of them went into measuring the reference. That takes about 15 minutes now.<br><sub>Shown are parts of the film without its captions. The 3D models of the cars were supplied, the choreography follows an existing TikTok edit. We only started the last step, joining the finished pictures.</sub></p>
+
+| | What the app does so that a small model can do this |
+|---|---|
+| **13 places** | Street, city, village, forest, field, mountains, desert, room, corridor, hall, cave, sea and stage, with time of day and weather |
+| **Prepares your models** | Finds the front, the wheels and the lamps of a car, builds in missing wheels, sets exposure and camera by itself |
+| **Checks before it renders** | Tilted wheels, blocked view, swapped names, captions on top of each other. A quick test picture of each scene gets a score |
+
+You need Blender 4.2 or newer. Rendering takes a while: 24 seconds of film needed about 23 minutes.
+
+**The 3D kit checks more honestly, too.** It now separates what is certainly wrong from what is only worth a look, says what blocks the view, and moves on after two failed attempts instead of getting stuck. The model built this street café in 23 minutes from one prompt:
+
+<p align="center"><img src="images/cafe-street.jpg" width="640" alt="A street café in the evening with a glowing street lamp, a menu board, tables, a bicycle leaning against the wall and a cat on a stone wall"></p>
+
+Much of this came from people who looked closely: thanks to [Harness Lens](https://huggingface.co/spaces/harness-hub/harness-lens) and to nootxlm and capitaharlock in the [Hugging Face forum](https://discuss.huggingface.co/t/194893).
+
+## Since 1.6.5: it rebuilds video edits
 
 Give the model a video as a reference and say what should be different, for example another car. The app measures the reference and hands the model finished parts. The model puts them together, compares its result with the reference in numbers and records the finished MP4.
 
@@ -81,7 +103,8 @@ Arnolds Harness reads and edits files, runs commands, searches the web, browses 
 | **Ultracode** | A switch for large, hard tasks: it thinks in several rounds, then goes through your request point by point on the finished result and fixes what is missing or weak, in up to three rounds. Takes considerably longer |
 | **Built-in expertise** | Bundled guides for 3D scenes, web pages, videos, video edits, Blender clips and rebuilt pictures. The app picks the right one by itself |
 | **Recreates a picture** | Give it a photo or screenshot and it rebuilds it in HTML, Three.js or Blender. It measures position, size and color of every object, calculates the camera from that, and compares its result with the original by numbers. The result is a hand-built scene, not a photo |
-| **Rebuilds video edits** | Measures a reference video and rebuilds it with your own car, logo, text or product, with the music of the reference if you want. See [New in 1.6.5](#new-in-165-it-rebuilds-video-edits) |
+| **Rebuilds video edits** | Measures a reference video and rebuilds it with your own car, logo, text or product, with the music of the reference if you want. See [Since 1.6.5](#since-165-it-rebuilds-video-edits) |
+| **Realistic films** | Rebuilds a reference with your own 3D models in realistic places, rendered with Blender. See [New in 1.6.6](#new-in-166-films-with-real-light) |
 | **Watches videos** | Drop in a video or name a file: the model gets the pictures with their exact times and can describe, check or compare it |
 | **Measures pictures** | Takes a picture apart into its shapes, lines and texts, estimates depth and traces outlines. All of it runs on your PC |
 | **Makes videos** | Ads, explainers, trailers and vertical clips as a finished MP4 with music. It builds the scenes itself, records them picture by picture, watches the result and corrects it. A 20 to 30 second video took about 15 to 25 minutes on an RTX 5060 laptop |
@@ -152,7 +175,7 @@ Two more builds are available under "Advanced". Only Arnold Fast has been tested
 3. While it downloads, the app offers to connect your own browser. You can skip that: the built-in browser works right away.
 4. When the model is loaded, run **Settings > Model > Optimize for this PC** once. The best number of CPU cores is different on every PC.
 
-Updates arrive by themselves. They are signed and checked before they are installed.
+Updates arrive by themselves. They are signed and checked before they are installed. The app asks this repository first. The two backup addresses in `aktualisierung.json` belong to `LoewolfERSTELLER`, the former name of this GitHub account. An update from there has to pass the same signature check.
 
 ### If something does not work
 

@@ -23,7 +23,9 @@ const T = {
       ['street', 'Street', 'Build an animated 3D city scene with three houses, grass and details of your choice. Make it look as good as you can.', 'Built in 13 minutes'],
       ['station', 'Mountain station', 'Build a small mountain station on a winter evening in the snow, with a steam engine, two different carriages, a station clock and a dog that is waiting.', 'Built in 46 minutes']
     ],
-    editTitel: 'New: it rebuilds video edits', editText: 'Give it a video as a reference and say what should be different. The app measures cuts, camera moves, the beat and the things in the picture, and the model builds the edit from finished parts. One sentence is enough to improve it later. Measuring a new reference takes about 10 minutes.',
+    realTitel: 'New: films with real light', realText: 'Give it a reference video and your own 3D models and say that it should look realistic. The model chooses places, time of day, weather and camera, and Blender renders the film on your graphics card. You need Blender 4.2 or newer.',
+    real: 'Parts of a film the local model wrote alone in 75 minutes on a laptop with 8 GB of graphics memory, including 33 minutes of measuring, which now takes about 15. The car models were supplied, the choreography follows an existing TikTok edit. We only started the last step, joining the finished pictures.',
+    editTitel: 'It rebuilds video edits', editText: 'Give it a video as a reference and say what should be different. The app measures cuts, camera moves, the beat and the things in the picture, and the model builds the edit from finished parts. One sentence is enough to improve it later. Measuring a new reference takes about 10 minutes.',
     edit: 'A VW Passat as a line drawing with a running engine. The first full version took about 30 minutes, engine and ending followed after short requests of 10 and 6 minutes. The 3D model of the car was supplied, the choreography follows an edit by @gerxmmvp on TikTok.', comic: 'The same car in comic style, built in 7 minutes after a reference video. Everything moves to the beat.',
     mehrTitel: 'Games and films too', spiele: 'Breakout with five different figures and minigolf with five holes. The model wrote and tested both. A script plays them here.', film: 'A short Blender film with characters, and an ad with music. Both come out as a finished MP4.',
     tempoTitel: 'Up to 2.7 times as fast as before', tempoText: 'Both sides write at their real speed, measured on the RTX 5060 laptop: 38 tokens per second in version 1.5.6, 102 in version 1.6.0. Part of the gain comes from lifting a CPU limit in Windows.', nochmal: 'Run again',
@@ -70,7 +72,9 @@ const T = {
       ['street', 'Straße', 'Baue eine animierte 3D-Stadtszene mit drei Häusern, Gras und Einzelheiten deiner Wahl. Mach sie so schön, wie du kannst.', 'Gebaut in 13 Minuten'],
       ['station', 'Bergbahnhof', 'Baue einen kleinen Bergbahnhof an einem Winterabend bei Schneefall, mit einer Dampflok, zwei verschiedenen Wagen, einer Bahnhofsuhr und einem Hund, der wartet.', 'Gebaut in 46 Minuten']
     ],
-    editTitel: 'Neu: Er baut Video-Edits nach', editText: 'Gib ihm ein Video als Vorlage und sag, was anders sein soll. Die App misst Schnitte, Kamerafahrten, Takt und die Dinge im Bild aus, und das Modell baut den Edit aus fertigen Bausteinen. Zum Verbessern genügt später ein Satz. Das Ausmessen einer neuen Vorlage dauert rund 10 Minuten.',
+    realTitel: 'Neu: Filme mit echtem Licht', realText: 'Gib ihm ein Video als Vorlage und deine eigenen 3D-Modelle und sag, dass es realistisch aussehen soll. Das Modell wählt Orte, Tageszeit, Wetter und Kamera, und Blender rechnet den Film auf deiner Grafikkarte. Du brauchst Blender ab Version 4.2.',
+    real: 'Ausschnitte aus einem Film, den das lokale Modell allein in 75 Minuten auf einem Laptop mit 8 GB Grafikspeicher geschrieben hat, davon 33 Minuten Ausmessen, das jetzt rund 15 dauert. Die 3D-Modelle der Autos waren gegeben, die Choreografie folgt einem vorhandenen TikTok-Edit. Nur den letzten Schritt, das Zusammensetzen der fertigen Bilder, haben wir gestartet.',
+    editTitel: 'Er baut Video-Edits nach', editText: 'Gib ihm ein Video als Vorlage und sag, was anders sein soll. Die App misst Schnitte, Kamerafahrten, Takt und die Dinge im Bild aus, und das Modell baut den Edit aus fertigen Bausteinen. Zum Verbessern genügt später ein Satz. Das Ausmessen einer neuen Vorlage dauert rund 10 Minuten.',
     edit: 'Ein VW Passat als Strichzeichnung mit laufendem Motor. Die erste ganze Fassung dauerte rund 30 Minuten, Motor und Schluss kamen nach kurzen Nachfragen von 10 und 6 Minuten dazu. Das 3D-Modell des Autos war gegeben, die Choreografie folgt einem Edit von @gerxmmvp auf TikTok.', comic: 'Dasselbe Auto im Comic-Stil, in 7 Minuten nach einem Vorlage-Video gebaut. Alles bewegt sich im Takt.',
     mehrTitel: 'Auch Spiele und Filme', spiele: 'Breakout mit fünf verschiedenen Figuren und Minigolf mit fünf Bahnen. Das Modell hat beide geschrieben und getestet. Hier spielt ein Skript.', film: 'Ein kurzer Blender-Film mit Figuren und ein Werbespot mit Musik. Beide kommen als fertiges MP4 heraus.',
     tempoTitel: 'Bis zu 2,7-mal so schnell wie vorher', tempoText: 'Beide Seiten schreiben im echten Tempo, gemessen auf dem Laptop mit RTX 5060: 38 Tokens pro Sekunde in Version 1.5.6, 102 in Version 1.6.0. Ein Teil davon kommt daher, dass eine CPU-Bremse in Windows gelöst wurde.', nochmal: 'Noch einmal',
@@ -148,6 +152,9 @@ function seite(t) {
 </section>
 <section class="auftraege" aria-labelledby="b"><h2 id="b">${e(t.buehneTitel)}</h2><p>${e(t.buehneText)}</p>
 <div class="wahl">${t.szenen.map(([n, name, text, zeit], i) => `<button type="button" class="auftrag" data-n="${w}medien/${n}" data-alt="${e(t.bildAlt + name)}" aria-pressed="${!i}"><b>${e(name)}</b><span>${e(text)}</span>${zeit ? `<i>${e(zeit)}</i>` : ''}</button>`).join('\n')}</div>
+</section>
+<section class="echt" aria-labelledby="r"><h2 id="r">${e(t.realTitel)}</h2><p>${e(t.realText)}</p>
+<figure>${video('real', t.real, 'data-still')}<figcaption>${e(t.real)}</figcaption></figure>
 </section>
 <section class="edits" aria-labelledby="e"><h2 id="e">${e(t.editTitel)}</h2><p>${e(t.editText)}</p>
 <figure>${video('edit', t.edit, 'data-still')}<figcaption>${e(t.edit)}</figcaption></figure>

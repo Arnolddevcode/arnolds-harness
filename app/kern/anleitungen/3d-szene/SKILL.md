@@ -24,7 +24,7 @@ If the user demands ONE single file: work with `szene.js` next to it, and as the
 First copy the parts into the project, do not search for them:
 `Copy-Item "SKILLORDNER\szene.js","SKILLORDNER\fahrzeug.js","SKILLORDNER\..\edit\three.min.js" .`
 ```html
-<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Hofladen</title></head><body>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hofladen</title></head><body>
 <script src="three.min.js"></script><script src="szene.js"></script><script>
 const { mat, kasten, zylinder, kugel, rohr, ring, gedreht, platte, fels, gelaende, gras, baum, busch, fenster, tuer, schild, mensch, tier, vogel, rad, fahrrad, boot, auto, tisch, stuhl, bank, laterne, zaun, haus, kulisse, zufall, berg } = Teile;
 const S = new Szene({ zeit: 'gold', wetter: 'klar' });
@@ -56,7 +56,7 @@ Never model a car body yourself. Call `MeasureShape(suche: "Porsche 911 992", la
 - `S.boden(mat(...))`, or for wet streets, ice, polished floors `S.spiegelboden({ stoff: 'pflaster', farbe, nass: .8, pfuetzen: .5 })` (really mirrors the scene).
 - `S.wasser({ wellen: .3 })` sea or lake at y = 0, foam appears by itself around everything that stands in the water. `S.schwimmt(teil, { laenge: 5 })` makes a boat rock. Land in water: `gelaende((x, z) => height, { breite, tiefe })`, height below 0 outside; put things on it with the same function.
 - `S.leuchte([x, y, z], { an: g, farbe, staerke: 1, weit: 14 })` lamp with glow; `an` = the group it belongs to. At most 8. `S.strahl({ laenge, winkel, farbe })` visible light beam along +z (turn its group). `S.rauch([x, y, z], { an: g })` smoke or steam.
-- `S.teil(name, [x, y, z], g => {...}, { dreh: degrees, schwebt: true, bewegt: true })`. `schwebt` for everything that flies or is background, `bewegt` for everything that must move (gets checked).
+- `S.teil(name, [x, y, z], g => {...}, { dreh: degrees, gross: 1.5, schwebt: true, bewegt: true })`. `gross` makes the whole part larger. `schwebt` for everything that flies or is background, `bewegt` for everything that must move (gets checked).
 - `S.kamera({ ziel: names, seite, hoehe, fuellt, schwenk, dauer })` calculates the distance by itself: `ziel` = names of the parts that must fill the picture (only the main ones, not ground, hills or trees). **For a shop, café or stall name the things at street level, not the whole house** (`ziel: ['Markise', 'Tische', 'Katze']`): then people see the details, and the upper floors may leave the picture. Always prefer `ziel`: put every item the user named into it if the scene is wide (a train, a market, a street). `weg: (t, camera) => {...}` only for games; with it you must keep everything in the picture yourself.
 - `S.los(t => {...})` starts; the function runs every frame with the seconds.
 
@@ -73,7 +73,13 @@ All things look towards +z, windows, doors and signs too: put them at z = depth 
 - Leaning things: tilt a little (`o.rotation.z = .12`) and move them so that they touch the wall.
 
 ## 6. Check, and this is what makes the difference
-Take `Screenshot` with several `zeiten`. The page itself measures every part and writes `SZENE GEMESSEN` and `SZENE MAENGEL` to the console; you get both with the picture. Lines with ABGESCHNITTEN (cut off by the picture edge) and VERDECKT (hidden) cost the most: what the user named must be seen whole. **Fix every line there, take a new picture, repeat until no line is left** (a line may only stay if it is clearly intended). Then look yourself:
+Take `Screenshot` with several `zeiten`. The page measures every part itself, and you get the result with the picture, sorted by how certain it is:
+- **SZENE MAENGEL** is measured for certain: floating (SCHWEBT), hidden (VERDECKT), cut off by the picture edge (ABGESCHNITTEN), never visible, not moving. **Fix these.** What the user named must be seen whole. A line may only stay if it is clearly intended.
+- **MOEGLICH** is uncertain, for example a weak color contrast. Look at that spot once. If the thing is easy to see, leave it. Do not think about it for long.
+- **UNGELOEST** means two attempts did not help. Leave it, do the others first, and tell the user honestly at the end that it remains.
+- **NICHT GEMESSEN** is what no number can tell you. That is your job, see the list below.
+
+Then look yourself:
 1. Would a stranger recognize each item at first sight? If you hesitate, view it alone: set `ziel: 'Name'` for one screenshot, improve the shape, set it back.
 2. Is the picture full? Empty wall, empty ground, empty sky: add details there. If you catch yourself writing "a bit empty, but acceptable", it is not: build something there now.
    Does one thing hide another that the user named? Move it aside.

@@ -74,7 +74,7 @@ function verbZeigen(v) {
 }
 
 // Das Modell ist gerade zum ersten Mal fertig geladen: einmal anbieten, es auf diesen PC abzustimmen. Danach der Browser
-async function nachDemLaden(still) { if (await ST.optimierFrage() !== 'ja' && !still) browserAnbieten(); }
+async function nachDemLaden(still) { if (verb.server?.fest) return still || browserAnbieten(); if (await ST.optimierFrage() !== 'ja' && !still) browserAnbieten(); }
 
 // ---------- Verlauf ----------
 const unten = () => { const v = $('#verlauf'); return v.scrollHeight - v.scrollTop - v.clientHeight < 90; };
@@ -92,7 +92,7 @@ const WAS = {
   PowerShell: i => [i.hintergrund ? tx('Startet im Hintergrund') : tx('Führt aus'), i.command], Process: i => [i.aktion === 'beenden' ? tx('Beendet') : tx('Schaut nach'), i.id], TodoWrite: () => [tx('Aktualisiert den Plan'), ''], AskUser: i => [tx('Fragt dich'), i.frage],
   Computer: i => { const a = i.aktion, p = i.x != null ? ` ${i.x},${i.y}` : ''; return a === 'bild' ? [tx('Schaut auf den Bildschirm'), ''] : a === 'zoom' ? [tx('Schaut genauer hin'), ''] : a === 'tippen' ? [tx('Tippt'), String(i.text || '').slice(0, 60)] : a === 'taste' ? [tx('Drückt'), i.taste] : a === 'schritte' ? [tx('Bedient den PC'), tx`${(i.schritte || []).length} Schritte`] : a === 'fenster' ? [tx('Listet Fenster'), ''] : a === 'elemente' ? [tx('Liest die Bedienelemente'), i.titel || ''] : a === 'fokus' ? [tx('Holt Fenster nach vorne'), i.titel] : [tx('Klickt am PC'), a + p]; },
   WebSearch: i => [tx('Sucht im Web'), i.query], WebFetch: i => [tx('Liest Seite'), host(i.url)], BrowserOpen: i => [tx('Öffnet im Browser'), i.url], BrowserTabs: () => [tx('Listet Tabs'), ''], BrowserRead: i => [tx('Liest im Browser'), i.suche || ''], BrowserClick: i => [tx('Klickt'), `[${i.element ?? ''}]`], BrowserType: i => [tx('Tippt'), i.text], BrowserScroll: i => [tx('Scrollt'), i.richtung], BrowserScreenshot: () => [tx('Sieht sich die Seite an'), ''], BrowserClose: () => [tx('Schließt Tab'), ''],
-  Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], MeasureShape: i => [tx('Misst die Form'), i.suche || i.bild], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageTrace: i => [tx('Zeichnet Logo nach'), name(i.bild || '')], ImageMeasure: i => [tx('Vermisst Bild'), name(i.bild || '')], ImageParts: i => [tx('Zerlegt Bild in Teile'), name(i.bild || '')], ImageDepth: i => [tx('Misst Tiefe im Bild'), name(i.bild || '')], ImageCrop: () => [tx('Sieht sich Details an'), ''], VideoRecord: i => [tx('Nimmt Video auf'), name(i.ziel || '')], VideoView: i => [tx('Sieht sich Video an'), name(i.datei || '')], VideoMeasure: i => [tx('Vermisst Vorlage-Video'), name(i.vorlage || '')], VideoCompare: i => [tx('Vergleicht mit dem Vorlage-Video'), name(i.ergebnis || '')], VideoRechnen: () => [tx('Misst und rechnet im Video'), ''],
+  Screenshot: i => [tx('Macht Screenshot'), i.url || i.fenster || tx('Bildschirm')], ReferenceImages: i => [tx('Sucht Referenzbilder'), i.suche], FilmRender: i => [i.art === 'voll' ? tx('Rendert den Film') : i.art === 'fertig' ? tx('Setzt den Film zusammen') : i.art === 'pruefen' ? tx('Prueft den Film') : tx('Rendert Probebilder'), i.welten ? tx`Szenen ${i.welten}` : i.skript || 'film.py'], MaterialSuchen: i => [tx('Sucht freies Material bei Poly Haven'), i.suche], MaterialLaden: i => [tx('Laedt freies Material von Poly Haven'), i.namen], MeasureShape: i => [tx('Misst die Form'), i.suche || i.bild], ImageCompare: () => [tx('Vergleicht mit der Vorlage'), ''], ImageTrace: i => [tx('Zeichnet Logo nach'), name(i.bild || '')], ImageMeasure: i => [tx('Vermisst Bild'), name(i.bild || '')], ImageParts: i => [tx('Zerlegt Bild in Teile'), name(i.bild || '')], ImageDepth: i => [tx('Misst Tiefe im Bild'), name(i.bild || '')], ImageCrop: () => [tx('Sieht sich Details an'), ''], VideoRecord: i => [tx('Nimmt Video auf'), name(i.ziel || '')], VideoView: i => [tx('Sieht sich Video an'), name(i.datei || '')], VideoMeasure: i => [tx('Vermisst Vorlage-Video'), name(i.vorlage || '')], VideoCompare: i => [tx('Vergleicht mit dem Vorlage-Video'), name(i.ergebnis || '')], VideoRechnen: () => [tx('Misst und rechnet im Video'), ''],
   ToolSearch: i => [tx('Sucht Werkzeug'), i.suche], Skill: i => [tx('Nutzt Skill'), i.name], SkillSearch: i => [tx('Sucht Skills'), i.suche], SkillInstall: i => [tx('Installiert Skill'), i.quelle], SkillCreate: i => [tx('Legt Skill an'), i.name], McpSearch: i => [tx('Sucht Plugins'), i.suche], McpAdd: i => [tx('Richtet Plugin ein'), i.name], Notizen: () => [SPRACHE === 'en' ? 'Notes' : 'Notizen', '']
 };
 const wasTut = (n, i, plugin, tool) => !plugin && WAS[n] ? WAS[n](i || {}) : [(plugin ? plugin + ': ' : '') + (tool || n).replace(/[_-]+/g, ' '), Object.values(i || {}).filter(x => ['string', 'number'].includes(typeof x)).join(', ')];
@@ -380,14 +380,24 @@ $('#stufe').onclick = e => { const j = chat?.modus || einst.modus; menue(e.curre
 $('#modell').onclick = e => {
   const jetzt = chat?.modell || einst.standardModell || 'strata', laeuft = arbeitet();
   const punkt = (id, text, klein) => ({ text, klein: laeuft ? tx('Wechsel geht, sobald die Antwort fertig ist.') : klein, an: id === jetzt, tun: () => { if (!laeuft) aendern({ modell: id }); } });
-  menue(e.currentTarget, [punkt('strata', strataName(), tx`${verb.server?.modell?.echt || 'Qwen4'}. Lokal auf diesem PC, nichts verlässt ihn.`),
+  // Gibt es zwei lokale Modelle, steht jedes fuer sich da. Es ist immer nur eines im Speicher
+  const lokale = verb.server?.lokale || [], lokal = lokale.length ? lokale.map(m => ({ text: m.name, klein: laeuft ? tx('Wechsel geht, sobald die Antwort fertig ist.') : m.id === 'inkling' ? tx('Trifft beim Klicken auf dem Bildschirm besser, schreibt aber deutlich langsamer. Lokal auf diesem PC.') : tx`${m.echt}. Schnell, für fast alles. Lokal auf diesem PC.`, an: jetzt === 'strata' && m.an, tun: () => { if (!laeuft) lokalWechsel(m); } })) : [punkt('strata', strataName(), tx`${verb.server?.modell?.echt || 'Qwen4'}. Lokal auf diesem PC, nichts verlässt ihn.`)];
+  menue(e.currentTarget, [...lokal,
     ...(einst.modelle || []).map(m => punkt(m.id, m.name, `${m.modell}, ${zahl(m.kontext)} Tokens${m.cloud ? tx(', Cloud: Gespräche gehen an diesen Anbieter') : tx(', lokal')}`)), null,
     { text: tx('Modelle verwalten …'), tun: () => E.auf('modell') }]);
 };
+// Zwischen Qwen und Inkling wechseln. Ist eines geladen, muss es erst aus dem Speicher
+async function lokalWechsel(m) {
+  if ((chat?.modell || einst.standardModell || 'strata') !== 'strata') await aendern({ modell: 'strata' });
+  if (m.an) return; if (!verb.server?.an) { await ruf('lokalWahl', m.id); return; }
+  const alt = verb.server.modell?.name || 'Qwen4', d = dialog('wechsel', tx`<h2>Zu ${esc(m.name)} wechseln?</h2><p>${esc(alt)} verlässt dafür den Speicher. Das Laden dauert rund eine Minute. Deine Gespräche bleiben, das neue Modell liest sie beim Weitermachen einmal neu ein.${m.id === 'inkling' ? tx(' Sehr lange passen bei Inkling nicht, dafür brauchst du dann wieder Qwen.') : ''}</p><div class="knoepfe"><button class="knopf" data-zu>Abbrechen</button><button class="knopf haupt">Wechseln</button></div>`), los = d.querySelector('.haupt');
+  los.onclick = async () => { d.querySelectorAll('button').forEach(b => { b.disabled = true; }); d.querySelector('p').textContent = tx`${alt} verlässt den Speicher …`; try { await ruf('lokalWahl', m.id); ladeDialog(); } catch (x) { d.querySelector('p').textContent = x.message; d.querySelector('[data-zu]').disabled = false; } };
+  los.focus();
+}
 $('#denken').onclick = e => {
   const j = denkLevel(), t = chat?.tokens || 0, u = chat?.ultra;
   // Gemessen liest der Server rund 1.700 Tokens je Sekunde
-  const neu = l => t > 3000 && l[3] && l[3] !== j[3] ? tx` Wechsel liest das Gespräch einmal neu ein, etwa ${dauer(t / 1.7)}.` : '';
+  const neu = l => t > 3000 && l[3] && l[3] !== j[3] ? tx` Wechsel liest das Gespräch einmal neu ein, etwa ${dauer(t / (verb.server?.modell?.lesen || 1.7))}.` : '';
   menue(e.currentTarget, [...LEVEL.map(l => ({ text: l[1], klein: l[2] + neu(l), an: denkAuto() ? l[0] === 'auto' : l === j, tun: () => aendern({ denken: l[0] }) })), null,
     { text: 'Ultracode', klein: tx('Für große, schwere Aufgaben: Qwen denkt in mehreren Runden nach und prüft das Ergebnis am Ende bis zu dreimal gegen deinen Auftrag. Dauert deutlich länger. Gilt nur für dieses Gespräch.') + (j[0] === 'aus' ? tx(' Schaltet das Denken auf High.') : ''), schalter: true, ein: u, tun: () => aendern({ ultra: !u }) }]);
 };
@@ -415,6 +425,12 @@ function serverDialog(danach) {
   nachStart = typeof danach === 'function' ? danach : null;
   if (verb.server?.startet) return ladeDialog();
   if (!verb.server?.eingerichtet) return einrichten();
+  if (verb.server.fest) {
+    const d = dialog('server', tx`<h2>Inkling ist noch nicht geladen</h2><p>Das Modell liegt auf der Festplatte und muss in den Speicher. Das dauert rund eine Minute. Es hat bis zu ${verb.server.fest}K Kontext.</p>
+    <label><input type="checkbox" ${einst.tiefTrim ? 'checked' : ''}><span>RAM vorher tief aufräumen<small>Macht Antworten schneller, wenn viel offen ist. Windows fragt dafür einmal nach „Ja“.</small></span></label>
+    <div class="knoepfe"><button class="knopf" data-zu>Nicht jetzt</button><button class="knopf haupt">Modell laden</button></div>`);
+    d.querySelector('.haupt').onclick = async () => { einst.tiefTrim = d.querySelector('[type=checkbox]').checked; await ruf('serverStart', { tief: einst.tiefTrim, chat: chat?.id }); ladeDialog(); }; d.querySelector('.haupt').focus(); return;
+  }
   const d = dialog('server', tx`<h2>Qwen ist noch nicht geladen</h2><p>Das Modell liegt auf der Festplatte und muss in den Speicher. Das dauert meist unter einer Minute.</p>
     <label><input type="radio" name="ctx" value="128k" ${einst.ctx === '128k' ? 'checked' : ''}><span>128K Kontext<small>Reicht für fast alles und lässt mehr Platz für Tempo</small></span></label>
     <label><input type="radio" name="ctx" value="256k" ${einst.ctx === '256k' ? 'checked' : ''}><span>256K Kontext<small>${einst.kontextWaechst ? tx('Startet schnell mit 128K und wächst, sobald ein Gespräch mehr braucht') : tx('Für sehr lange Gespräche')}</small></span></label>
@@ -471,7 +487,7 @@ function lageZeigen(l) {
   lage = l; if (verb.server) verb.server.lage = l; if (l.art === 'startet' && l.seit) LADE.an(l.seit, l.dauer); else if (l.art !== 'an') LADE.aus();
   const d = $('#dialog'); if (!d.open || d.dataset.art !== 'server' || !d.querySelector('.was')) return;
   if (l.art === 'fehler') { d.innerHTML = tx(`<h2>Das hat nicht geklappt</h2><p></p><pre class="roh" hidden></pre><div class="knoepfe"><button class="knopf" data-mehr>Einzelheiten</button><button class="knopf" data-rep>Reparieren</button><button class="knopf haupt">Nochmal versuchen</button></div>`); d.querySelector('[data-rep]').onclick = () => { d.close(); E.auf('reparatur'); ruf('reparaturPruefen', true).catch(() => {}); }; d.querySelector('p').textContent = l.text; d.querySelector('[data-mehr]').onclick = async e => { const r = d.querySelector('.roh'); r.hidden = false; r.textContent = await ruf('serverProtokoll'); e.target.remove(); }; d.querySelector('.haupt').onclick = () => serverDialog(nachStart); return; }
-  d.querySelector('h2').textContent = l.art === 'laedt' ? tx('Qwen wird eingerichtet') : tx('Qwen wird geladen'); d.querySelector('.was').textContent = l.text || tx('Gleich geht es los');
+  d.querySelector('h2').textContent = l.art === 'laedt' ? tx('Qwen wird eingerichtet') : tx`${verb.server?.modell?.kurz || 'Qwen'} wird geladen`; d.querySelector('.was').textContent = l.text || tx('Gleich geht es los');
   cpuZeigen();
   if (!LADE.laeuft()) { const i = d.querySelector('.balken i'); i.classList.remove('glatt'); i.classList.toggle('fest', l.prozent != null); i.style.width = l.prozent != null ? Math.max(2, l.prozent) + '%' : ''; }
   d.querySelector('.klein').textContent = l.art === 'laedt' ? tx('Das dauert je nach Internet eine halbe bis mehrere Stunden. Du kannst die App schließen, sie macht neben der Uhr weiter. Nach einer Unterbrechung geht es dort weiter, wo es aufgehört hat.') : l.zuGross ? tx`${kurz(ausK(l.zuGross.gewollt))} passen nicht in den Speicher dieses PCs. Ich lade mit ${kurz(ausK(l.zuGross.statt))}.`: nachStart ? tx('Deine Nachricht geht danach von allein raus.') : '';
@@ -578,7 +594,7 @@ const hell = matchMedia('(prefers-color-scheme: light)'), thema = () => ruf('the
 // ---------- Anfang ----------
 const a = await ruf('anfang'); chats = a.chats; einst = a.einst; eigenerPc = a.eigen; thema(); verbZeigen(a.verbindungen); computerZeigen(); listeZeigen();
 B.bereit({ zoom: () => (einst.schrift || 100) / 100 });
-E.bereit({ neuigkeiten: v => ST.neuigkeiten(v, { vonHand: true }), modellwahl: async () => ST.modellwahl(await ruf('modelleSuchen'), { vonHand: true }), optimieren, reparaturMelden, einst, eigen: eigenerPc, STUFEN, LEVEL, dialog, serverDialog, einrichten, browserDialog, waDialog, onlydelWarnung, verb: () => verb, chat: () => chat, vorgeben: fuegeEin, geaendert: () => { kopfZeigen(); computerZeigen(); }, listeNeu: async () => { chat = null; chats = await ruf('liste'); listeZeigen(); zeigen(); } });
+E.bereit({ neuigkeiten: v => ST.neuigkeiten(v, { vonHand: true }), modellwahl: async () => ST.modellwahl(await ruf('modelleSuchen'), { vonHand: true }), optimieren, reparaturMelden, einst, eigen: eigenerPc, STUFEN, LEVEL, dialog, serverDialog, lokalWechsel, einrichten, browserDialog, waDialog, onlydelWarnung, verb: () => verb, chat: () => chat, vorgeben: fuegeEin, geaendert: () => { kopfZeigen(); computerZeigen(); }, listeNeu: async () => { chat = null; chats = await ruf('liste'); listeZeigen(); zeigen(); } });
 ST.bereit({ ruf, dialog, el, einst, optimieren, einrichten, verb: () => verb, geaendert: () => { kopfZeigen(); neu(); } });
 window.qwen.bei('ende', d => window.intro.ende(d.text)); window.qwen.bei('schliessen', ST.schliessenFragen);
 const letzter = localStorage.chat; if (letzter && chats.some(c => c.id === letzter)) await oeffnen(letzter); else zeigen();

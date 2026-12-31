@@ -13,7 +13,7 @@ function flaeche(b, malen) {
 }
 const din = (x, g, dick = 600) => { x.font = `${dick} ${g}px Bahnschrift, "Segoe UI", sans-serif`; try { x.fontStretch = 'semi-condensed'; } catch {} };
 
-// ---------- Neu in 1.6.5 ----------
+// ---------- Neu in dieser Version ----------
 const bild = (datei, text) => b => { const i = k.el('img', 'voll'); i.src = 'neues/' + datei; i.alt = text; b.append(i); };
 // Vermessen: Ein Ring zeichnet sich um ein Ding, Masslinien und Zahlen folgen
 function messen(b) {
@@ -25,9 +25,9 @@ function messen(b) {
     [[tx('Mitte'), .5, .51], [tx('Größe'), .39, null], [tx('Beginn'), 1.93, null], [tx('Tiefe'), .72, null]].forEach(([n, a, c], i) => { const d = klemm((u - 1.9 - i * .45) / .6); if (!d) return; const y = my - 66 + i * 44, X = w * .62, z = v => (v * raus(d)).toLocaleString(LOKAL, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); x.globalAlpha = weg * klemm(d * 3); din(x, 15, 400); x.textAlign = 'left'; x.fillStyle = farbe('--leise'); x.fillText(n, X, y); din(x, 24); x.fillStyle = i === 2 ? farbe('--schreibt') : farbe('--text'); x.fillText(c === null ? z(a) + (i === 2 ? ' s' : '') : `${z(a)}  ${z(c)}`, X + 84, y + 1); }); x.globalAlpha = 1;
   });
 }
-function liste(b) {
-  const l = k.el('ul', 'pruefreihe'); [[tx('Das Modell lädt schneller, mit Prozentanzeige'), tx('neu')], [tx('Denkstufe Auto ist der Standard'), tx('neu')], [tx('Die passende Anleitung lädt sich selbst'), tx('neu')], [tx('Das Modell sieht sich Videos an'), tx('neu')], [tx('Lange Gespräche mit vielen Bildern'), tx('behoben')]].forEach(([p, w], i) => { const z = k.el('li'), s = k.el('span'), e = k.el('em'); s.textContent = p; e.textContent = w; z.style.setProperty('--n', i); z.append(k.el('i'), s, e); l.append(z); }); b.append(l);
-}
+function liste(punkte) { return b => {
+  const l = k.el('ul', 'pruefreihe'); punkte.forEach(([p, w], i) => { const z = k.el('li'), s = k.el('span'), e = k.el('em'); s.textContent = p; e.textContent = w; z.style.setProperty('--n', i); z.append(k.el('i'), s, e); l.append(z); }); b.append(l);
+}; }
 // Suche nach der besten Einstellung: Saeulen probieren sich durch, die hoechste leuchtet
 function suche(b) {
   const W = [.46, .58, .71, .64, .92, .83, .55]; return flaeche(b, (x, w, h, t) => { if (ruhig()) t = 9; const u = t % 9, n = W.length, br = 46, l = 26, ges = n * br + (n - 1) * l, x0 = (w - ges) / 2, boden = h - 58; W.forEach((v, i) => { const da = klemm((u - .3 - i * .62) / .55), sieger = i === 4 && u > 5.1, weg = u > 5.1 && i !== 4 ? 1 - .72 * raus((u - 5.1) / .7) : 1, q = raus(da) * v * (h - 120) * (1 + .03 * Math.sin(t * 12 + i) * (da > 0 && da < 1 ? 1 : 0)); x.globalAlpha = weg * (u > 8.6 ? (9 - u) / .4 : 1); x.fillStyle = sieger ? farbe('--schreibt') : da < 1 && da > 0 ? farbe('--liest') : farbe('--linie'); x.fillRect(x0 + i * (br + l), boden - q, br, q); if (sieger) { din(x, 21); x.textAlign = 'center'; x.globalAlpha = raus((u - 5.3) / .5); x.fillText(tx('schnellste'), x0 + i * (br + l) + br / 2, boden - q - 14); } }); x.globalAlpha = 1; x.fillStyle = farbe('--linie'); x.fillRect(x0 - 20, boden, ges + 40, 1); });
@@ -37,7 +37,12 @@ const NEU = {
     { buehne: bild('edits.webp', tx('Zwei Video-Edits mit einem VW Passat, gebaut vom lokalen Modell')), titel: tx('Baut Video-Edits nach'), text: tx('Gib dem Modell ein Video als Vorlage und sag, was anders sein soll. Die App misst Schnitte, Kamerafahrten, Takt und die Dinge im Bild aus und gibt dem Modell fertige Bausteine dafür. Beide Edits hat das lokale Modell gebaut. Das Ausmessen einer neuen Vorlage dauert rund 10 Minuten.') },
     { buehne: bild('motor.webp', tx('Ausschnitt aus dem Edit: ein laufender Vierzylinder im Schnitt')), titel: tx('Ein Satz genügt zum Verbessern'), text: tx('„Im Intro fehlt der Ring“ reicht. Die App vergleicht deinen Edit selbst mit der Vorlage und nennt dem Modell die genaue Zeile. Neu sind auch bewegliche Bausteine: laufende Motoren, Messringe, Kurven, schnelle Zooms und Endlosschleifen.') },
     { buehne: messen, titel: tx('Misst, statt zu raten'), text: tx('Kleine Modelle sehen Einzelheiten schlecht. Darum rechnet jetzt die App: Umrisse, Farben, Tiefe, Zeiten und Abstände. Das hilft bei Videos und auch, wenn du ein Bild nachbauen lässt.') },
-    { buehne: liste, titel: tx('Und sonst'), text: tx('Ab dem zweiten Mal startet das Modell auf unserem Testlaptop in rund 25 statt 35 Sekunden. Denkstufe und passende Anleitung wählt die App jetzt von selbst.') }
+    { buehne: liste([[tx('Das Modell lädt schneller, mit Prozentanzeige'), tx('neu')], [tx('Denkstufe Auto ist der Standard'), tx('neu')], [tx('Die passende Anleitung lädt sich selbst'), tx('neu')], [tx('Das Modell sieht sich Videos an'), tx('neu')], [tx('Lange Gespräche mit vielen Bildern'), tx('behoben')]]), titel: tx('Und sonst'), text: tx('Ab dem zweiten Mal startet das Modell auf unserem Testlaptop in rund 25 statt 35 Sekunden. Denkstufe und passende Anleitung wählt die App jetzt von selbst.') }
+  ],
+  '1.6.6': [
+    { buehne: bild('film.webp', tx('Ausschnitte aus einem realistischen Autofilm, gebaut vom lokalen Modell')), titel: tx('Filme mit echtem Licht'), text: tx('Gib dem Modell ein Video als Vorlage und deine 3D-Modelle, und sag, dass es realistisch aussehen soll. Es wählt Orte, Tageszeit, Wetter und Kamera, Blender rechnet die Bilder. Diesen Film hat das lokale Modell gebaut. Du brauchst dafür Blender ab Version 4.2.') },
+    { buehne: bild('cafe.webp', tx('Ein Straßencafé am Abend mit Laterne, Fahrrad und einer Katze auf der Mauer')), titel: tx('Prüft 3D-Szenen genauer'), text: tx('Die App sagt dem Modell jetzt, was sicher falsch ist und was es sich nur ansehen soll. Steht etwas im Weg, nennt sie es beim Namen. Nach zwei erfolglosen Versuchen macht das Modell mit dem Nächsten weiter und nennt dir am Ende, was offen blieb.') },
+    { buehne: liste([[tx('Setup selbst aus dem Quellcode bauen'), tx('behoben')], [tx('Tests auf englischem Windows'), tx('behoben')], [tx('Größe und Drehung in 3D-Szenen gingen verloren'), tx('behoben')], [tx('Realistische Vorlagen vermessen: 15 statt 33 Minuten'), tx('neu')]]), titel: tx('Eure Hinweise'), text: tx('Vieles davon haben Leute im Forum und bei Harness Lens gefunden. Danke! Fällt dir etwas auf, schreib es auf GitHub unter Issues.') }
   ]
 };
 const FRAGE = () => ({ buehne: suche, frage: true, titel: tx('Soll ich Qwen auf deinen PC abstimmen?'), text: tx('Ich lade das Modell mehrmals mit anderen Einstellungen, messe das Tempo und behalte die schnellste. Die Antworten bleiben gleich gut. Das dauert 5 bis 12 Minuten, so lange kann Qwen nicht antworten. Schließ am besten das Netzteil an.') });

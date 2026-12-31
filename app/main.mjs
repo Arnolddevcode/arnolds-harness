@@ -90,11 +90,11 @@ function hinweis(titel, text, chatId) {
 
 // ---------- Server ----------
 async function serverPruefen() {
-  const g = await gesundheit(), an = !!g;
+  const g = await gesundheit(), an = !!g; if (g) S.lokalErkennen(g);
   // geladen = was der Server gerade kann, maxKontext = wie weit das Gespraech wachsen darf
   if (g?.max_context) { S.kontextGeladen(g.max_context); A.agent.geladen = g.max_context; A.agent.maxKontext = S.waechst() ? Math.max(g.max_context, S.vollKontext()) : g.max_context; A.agent.wachsenAb = S.WACHSEN_AB; }
   const geaendert = an !== server.an || (an && server.startet);
-  server = { an, startet: !an && laeuftStart(), seit: server.seit, kontext: g?.max_context || 0, voll: g?.max_context ? A.agent.maxKontext : 0, modell: S.modellName(S.ort()?.modell), cpu: { ...E.lage }, optimiert: O.stand.laeuft, eingerichtet: S.eingerichtet() };
+  server = { an, startet: !an && laeuftStart(), seit: server.seit, kontext: g?.max_context || 0, voll: g?.max_context ? A.agent.maxKontext : 0, modell: S.modellName(S.ort()?.modell), lokale: S.lokale(), fest: S.lokalesModell() === 'inkling' ? S.INKLING.kontext : 0, cpu: { ...E.lage }, optimiert: O.stand.laeuft, eingerichtet: S.eingerichtet() };
   if (an) { if (S.lage.art !== 'an' && !laeuftStart() && S.lage.art !== 'stoppt') S.lage.art = 'an'; S.logLesen(); } else if (S.lage.art === 'an') S.lage.art = 'aus';
   if (geaendert) { if (an && server.seit && !imBlick()) hinweis(tx('Server ist bereit'), tx('Du kannst loslegen.')); if (an) server.seit = 0; }
   const wa = await whatsapp.stand();
@@ -259,7 +259,7 @@ setInterval(() => verkleinern().catch(() => {}), Math.min(15000, klein.ruhe));
 // Webseite unsichtbar rendern und fotografieren: genaue Groesse ohne Titelleiste, kein aufspringendes Fenster, und Skriptfehler werden mitgelesen
 // (sonst sieht das Modell nur ein schwarzes Bild und raet). Gibt { pfade, fehler, leer } zurueck.
 modellHaken.seite = async (url, { breite = 1280, hoehe = 800, zeiten = [1], ziel, signal }) => {
-  const g = passend(breite, hoehe), w = new BrowserWindow({ show: false, width: g.width, height: g.height, useContentSize: true, webPreferences: { ...g.web, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'seite-' + Date.now(), backgroundThrottling: false } }), l = new Map(), pfade = [], log = []; let leer = false, handy = 0;
+  const g = passend(breite, hoehe), w = new BrowserWindow({ show: false, width: g.width, height: g.height, useContentSize: true, webPreferences: { ...g.web, sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'seite-' + Date.now(), backgroundThrottling: false } }), l = new Map(), pfade = [], log = []; let leer = false, handy = 0, ohneSicht = false;
   const merk = t => { t = String(t).slice(0, 400); if (!/Electron Security Warning|deprecated|favicon/i.test(t)) l.set(t, (l.get(t) || 0) + 1); }, warte = ms => new Promise((r, x) => { const u = setTimeout(r, Math.max(0, ms)); signal?.addEventListener('abort', () => { clearTimeout(u); x(new Error('abgebrochen')); }, { once: true }); });
   // Einfarbig? Aufwendige 3D-Seiten brauchen beim ersten Mal einige Sekunden, bis etwas zu sehen ist
   const einfarbig = i => { const d = i.resize({ width: 200, quality: 'good' }).toBitmap(); let min = [255, 255, 255], max = [0, 0, 0]; for (let p = 0; p < d.length; p += 4) for (let c = 0; c < 3; c++) { min[c] = Math.min(min[c], d[p + c]); max[c] = Math.max(max[c], d[p + c]); } return max.every((v, c) => v - min[c] < 8); };
@@ -278,10 +278,10 @@ modellHaken.seite = async (url, { breite = 1280, hoehe = 800, zeiten = [1], ziel
     // rechts fehlt ein Stueck (gesehen am 24.12.2026: canvas width=800, im Fenster alles gut). Darum einmal wie ein Handy laden und nachmessen
     if (breite <= 500) try {
       const d = w.webContents.debugger; d.attach('1.3'); await d.sendCommand('Emulation.setDeviceMetricsOverride', { width: breite, height: hoehe, deviceScaleFactor: 1, mobile: true }); const da = new Promise(r => w.webContents.once('did-finish-load', r)); w.webContents.reload(); await Promise.race([da, warte(6000)]); await warte(700);
-      const b = await Promise.race([w.webContents.executeJavaScript('Math.max(innerWidth, document.documentElement.scrollWidth)'), warte(3000).then(() => 0)]); if (b > breite + 3) handy = Math.round(b);
+      const b = await Promise.race([w.webContents.executeJavaScript('Math.max(innerWidth, document.documentElement.scrollWidth)'), warte(3000).then(() => 0)]); if (b > breite + 3) { handy = Math.round(b); ohneSicht = await Promise.race([w.webContents.executeJavaScript('!document.querySelector("meta[name=viewport]")'), warte(2000).then(() => false)]); }
     } catch (e) { if (signal?.aborted) throw e; }
   } finally { if (!w.isDestroyed()) w.destroy(); }
-  return { pfade, leer, log, handy, fehler: [...l].slice(0, 8).map(([t, n]) => n > 1 ? `${t} [${n}x]` : t) };
+  return { pfade, leer, log, handy, ohneSicht, fehler: [...l].slice(0, 8).map(([t, n]) => n > 1 ? `${t} [${n}x]` : t) };
 };
 if (process.env.QWEN_TESTHAKEN) globalThis.testHaken = { C, A, S, klein, wachsen: b => modellHaken.wachsen(b), benutzen: werkzeugBenutzen, beenden: () => app.quit() };   // nur fuer Tests von aussen
 const unterwegs = lauf => whatsapp.fern || lauf.von === 'whatsapp';
@@ -363,6 +363,8 @@ const rufe = {
   },
   serverStart: o => serverStarten(o || {}),
   serverStopp: () => serverStoppen(),
+  // Das andere lokale Modell nehmen. War eines geladen, laedt gleich das neue
+  lokalWahl: async id => { if (O.stand.laeuft || A.laufende().length || laeuftStart()) throw new Error(tx('Erst wenn keine Antwort mehr läuft.')); const war = server.an; if (war) K.stoppen(); if (await S.lokalWaehlen(id)) { await serverPruefen(); if (war) serverStarten({ tief: einst.tiefTrim }); } return { laedt: war }; },
   // Einrichtung: was steckt im PC, welches Modell passt, wo ist Platz
   hardware: async name => {                                    // mit Namen: nur andere Karte gewaehlt, die Abfrage dauert Sekunden
     let hw = name && hwZuletzt, aktiv = [];
@@ -469,6 +471,7 @@ Object.assign(rufe, {
   optimieren: async ({ cpu } = {}) => {
     if (O.stand.laeuft) return O.stand;
     if (!S.eingerichtet()) throw new Error(tx('Das Modell ist noch nicht eingerichtet.'));
+    if (S.lokalesModell() !== 'qwen') throw new Error(tx('Das Optimieren gibt es nur für Qwen. Inkling läuft schon mit gemessenen Werten.'));
     if (A.laufende().length) throw new Error(tx('Erst wenn keine Antwort mehr läuft.'));
     if (laeuftStart() || S.lage.art === 'stoppt') throw new Error(tx('Warte, bis das Modell fertig geladen ist.'));
     const cpuNeu = !!cpu && E.lage.gebremst; if (cpuNeu) await E.voll();

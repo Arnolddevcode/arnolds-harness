@@ -1,4 +1,5 @@
 // Neue Teile ab 1.2.0: Skills, Datei-Leser, eigene Freigabe-Regeln, Werkzeugsuche. Electron wird durch Attrappen ersetzt.
+import './deutsch.mjs';
 import { registerHooks } from 'node:module'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import assert from 'node:assert/strict';
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'harness-')); process.env.QWEN_APP_DATEN = T;
 registerHooks({ resolve: (s, c, n) => s === 'electron' ? { url: 'data:text/javascript,export const safeStorage={isEncryptionAvailable:()=>false},shell={},nativeImage={},app={}', shortCircuit: true } : n(s, c) });

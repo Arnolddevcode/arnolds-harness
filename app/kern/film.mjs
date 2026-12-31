@@ -44,7 +44,7 @@ const fenster = (breite, hoehe, mehr = {}) => new electron.BrowserWindow({ show:
 const js = async (w, t) => { const r = await w.webContents.executeJavaScript(`(async () => { try { return { v: await (${t}) }; } catch (e) { return { f: String(e?.message || e) }; } })()`, true); if (r.f) throw new Error(r.f); return r.v; };
 
 // url -> MP4. Dauer aus window.film.dauer oder sekunden. Ton: window.film.ton = async (ctx, dauer) => {...} baut Klaenge in einen OfflineAudioContext
-export async function aufnehmen(url, { ziel, breite = 1920, hoehe = 1080, fps = 30, sekunden = 0, musik = '', musikAb = 0, signal, melden = () => {} }) {
+export async function aufnehmen(url, { ziel, breite = 1920, hoehe = 1080, fps = 30, sekunden = 0, musik = '', musikAb = 0, guete = .16, signal, melden = () => {} }) {
   breite = Math.round(breite / 2) * 2; hoehe = Math.round(hoehe / 2) * 2; const g = passend(breite, hoehe), s = fenster(g.width, g.height, g.web), k = fenster(200, 200), fehler = new Map(), t0 = Date.now(), leer = path.join(path.dirname(ziel), '.kodierer-' + Date.now() + '.html'); let weg = false; const halt = () => { weg = true; }; signal?.addEventListener('abort', halt, { once: true });
   const merk = t => { t = String(t).slice(0, 400); if (!/Electron Security Warning|deprecated|favicon/i.test(t)) fehler.set(t, (fehler.get(t) || 0) + 1); };
   try {
@@ -54,7 +54,7 @@ export async function aufnehmen(url, { ziel, breite = 1920, hoehe = 1080, fps = 
     await d.sendCommand('Page.enable'); await d.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: UHR });
     await Promise.race([s.loadURL(url), new Promise((_, x) => setTimeout(() => x(new Error(tx('Die Seite lädt nicht.'))), 30000))]); fs.mkdirSync(path.dirname(ziel), { recursive: true }); fs.writeFileSync(leer, '<!doctype html>'); await k.loadFile(leer); await k.webContents.executeJavaScript(KODIERER);      // WebCodecs gibt es nur auf sicheren Seiten: Datei ja, about:blank nein
     await js(s, 'document.fonts.ready.then(() => 1)'); { const w = await js(s, '[innerWidth, innerHeight]'); if (Math.abs(w[0] - breite) > 3 || Math.abs(w[1] - hoehe) > 3) throw new Error(tx`Die Seite hat ${w.join('x')} statt ${breite}x${hoehe} Punkte.`); } const dauer = Number(sekunden) || Number(await js(s, 'Number(window.film?.dauer) || 0')); if (!(dauer > 0)) throw new Error(tx('Wie lang ist das Video? Gib sekunden an oder setze window.film = { dauer: 20 } in der Seite.')); if (dauer > 600) throw new Error(tx('Höchstens 10 Minuten.'));
-    const n = Math.max(1, Math.round(dauer * fps)); await js(k, `K.start(${breite}, ${hoehe}, ${fps}, ${Math.round(Math.min(40e6, breite * hoehe * fps * .16))})`);
+    const n = Math.max(1, Math.round(dauer * fps)); await js(k, `K.start(${breite}, ${hoehe}, ${fps}, ${Math.round(Math.min(40e6, breite * hoehe * fps * guete))})`);
     for (let i = 0; i < n; i++) {
       if (weg) throw new Error('abgebrochen'); await js(s, `__uhr.stell(${i * 1000 / fps}).then(() => 1)`);
       let b = await s.webContents.capturePage(); if (b.isEmpty()) b = await s.webContents.capturePage(); if (b.getSize().width !== breite || b.getSize().height !== hoehe) b = b.resize({ width: breite, height: hoehe, quality: 'best' }); await js(k, `K.bild('${b.toJPEG(96).toString('base64')}')`); if (i % fps === 0) melden(Math.round(100 * i / n));
@@ -151,7 +151,7 @@ async function filmSeite(url, breite, hoehe) {
   } catch (e) { if (!s.isDestroyed()) s.destroy(); throw e; }
 }
 // Ist das eine Film-Seite (window.film oder raumfilm.js)? Nur dann gilt die angehaltene Uhr, andere Seiten laufen in Echtzeit
-export function istFilm(url) { try { const f = decodeURIComponent(new URL(url).pathname).replace(/^\/(?=[a-z]:)/i, ''); return /^file:/i.test(url) && /window\.film|raumfilm\.js|flachfilm\.js/.test(fs.readFileSync(f, 'utf8')); } catch { return false; } }
+export function istFilm(url) { try { const f = decodeURIComponent(new URL(url).pathname).replace(/^\/(?=[a-z]:)/i, ''); return /^file:/i.test(url) && /window\.film|raumfilm\.js|flachfilm\.js|weltfilm\.js|nachher\.js/.test(fs.readFileSync(f, 'utf8')); } catch { return false; } }
 // Fotos genau zu diesen Zeiten. { pfade: [{ t, datei }], fehler, log, dauer, leer }
 export async function bilder(url, { breite = 1080, hoehe = 1080, zeiten = [1], ordner, signal }) {
   const q = await filmSeite(url, breite, hoehe); try {
@@ -163,6 +163,11 @@ export async function bilder(url, { breite = 1080, hoehe = 1080, zeiten = [1], o
 // Fuer den Vergleich Teil fuer Teil: Graubilder (g x g) zu festen Zeiten und dazu, was die Seite dort zeigt
 export async function teilbilder(url, { breite = 1080, hoehe = 1080, zeiten = [], g = 288, signal }) {
   const q = await filmSeite(url, breite, hoehe); try { if (!q.dauer) return null; const l = []; for (const z of [...new Set(zeiten)].sort((a, b) => a - b)) { if (signal?.aborted) throw new Error('abgebrochen'); if (z >= q.dauer) continue; await js(q.s, `__uhr.stell(${z * 1000}).then(() => 1)`); const d = (await q.s.webContents.capturePage()).resize({ width: g, height: g, quality: 'good' }).toBitmap(), u = new Uint8Array(g * g); for (let j = 0; j < g * g; j++) u[j] = .0722 * d[j * 4] + .7152 * d[j * 4 + 1] + .2126 * d[j * 4 + 2]; const inhalt = await js(q.s, `(() => window.film?.inhalt ? window.film.inhalt(${z}) : [])()`).catch(() => []); l.push({ t: z, grau: u, inhalt: inhalt || [] }); } return l; } finally { if (!q.s.isDestroyed()) q.s.destroy(); }
+}
+// Farbbilder der Seite zu festen Zeiten, klein (b Punkte breit), dazu was die Seite selbst ueber ihre Welten meldet (weltfilm.js)
+export async function weltbilder(url, { breite = 1080, hoehe = 1080, zeiten = [], b = 240, signal, melden = () => {} }) {
+  const q = await filmSeite(url, breite, hoehe); try { if (!q.dauer) return { bilder: [], welten: null, fehler: q.fehler(), log: q.log, dauer: 0 }; const l = [], h = Math.round(b * hoehe / breite), Z = [...new Set(zeiten)].sort((x, y) => x - y).filter(z => z < q.dauer); for (const [n, z] of Z.entries()) { if (signal?.aborted) throw new Error('abgebrochen'); await js(q.s, `__uhr.stell(${z * 1000}).then(() => 1)`); const r = (await q.s.webContents.capturePage()).resize({ width: b, height: h, quality: 'good' }).toBitmap(), d = new Uint8Array(b * h * 3); for (let j = 0; j < b * h; j++) { d[j * 3] = r[j * 4 + 2]; d[j * 3 + 1] = r[j * 4 + 1]; d[j * 3 + 2] = r[j * 4]; } l.push({ t: z, d, b, h, inhalt: await js(q.s, `(() => window.film?.inhalt ? window.film.inhalt(${z}) : [])()`).catch(() => []) }); melden(Math.round(100 * (n + 1) / Z.length)); }
+    return { bilder: l, welten: await js(q.s, '(() => window.film?.welten ? window.film.welten() : null)()').catch(() => null), fehler: q.fehler(), log: q.log, dauer: q.dauer }; } finally { if (!q.s.isDestroyed()) q.s.destroy(); }
 }
 // Schnellmessung ohne Aufnahme: dieselben grauen Kleinbilder wie einlesen(), direkt aus der Seite. Sekunden statt Minuten, darum nach jeder Aenderung
 export async function probe(url, { breite = 1080, hoehe = 1080, g = 96, fps = 30, signal, melden = () => {} } = {}) {

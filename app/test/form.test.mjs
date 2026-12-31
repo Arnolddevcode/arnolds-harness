@@ -1,4 +1,5 @@
 // node test/form.test.mjs   Messen statt raten: Autoform aus einer Silhouette, Vergleich Teil fuer Teil mit fertigen Parametern
+import './deutsch.mjs';
 import { seitenmass } from '../kern/formmass.mjs'; import * as T from '../kern/teilpruefung.mjs';
 let falsch = 0; const ok = (n, f) => { try { f(); console.log('ok     ' + n); } catch (e) { falsch++; console.log('FEHLER ' + n + '\n       ' + e.message); } }, soll = (b, t) => { if (!b) throw new Error(t); };
 // Erfundenes Auto: Laenge 800 Punkte, Achsen bei 0.2 und 0.76, Reifen 0.15, Hoehe 0.29

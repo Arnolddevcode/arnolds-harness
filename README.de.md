@@ -1,4 +1,4 @@
-<p align="center"><img src="images/banner-1.6.5-de.png" alt="Arnolds Harness 1.6.5. Baut deine Video-Edits nach. Läuft komplett auf deinem PC."></p>
+<p align="center"><img src="images/banner-1.6.6-de.png" alt="Arnolds Harness 1.6.6. Filme mit echtem Licht. Läuft komplett auf deinem PC."></p>
 
 <p align="center">
 <a href="https://github.com/Arnolddevcode/arnolds-harness/releases/latest"><img src="https://img.shields.io/github/v/release/Arnolddevcode/arnolds-harness?label=Version&color=f2b84b&labelColor=14232a" alt="Version"></a>
@@ -18,7 +18,29 @@
 
 <p align="center"><b>Je ein Auftrag. Gebaut von einem lokalen Modell auf einem Laptop mit 8 GB Grafikspeicher.</b><br>Das Café dauerte 33 Minuten, der Bahnhof 46. Beide nutzen den 3D-Baukasten aus 1.6.0: Er vermisst die Szene und sagt dem Modell, was schwebt, verdeckt oder abgeschnitten ist.</p>
 
-## Neu in 1.6.5: Er baut Video-Edits nach
+## Neu in 1.6.6: Filme mit echtem Licht
+
+Gib dem Modell ein Video als Vorlage und deine eigenen 3D-Modelle und sag, dass es realistisch aussehen soll. Die App misst die Vorlage aus, das Modell schreibt ein kurzes Drehbuch mit Orten, Tageszeit, Wetter und Kamera, und [Blender](https://www.blender.org) rechnet den Film auf deiner Grafikkarte.
+
+<p align="center"><img src="images/film-real.gif" width="62%" alt="Zwei Autos in einem brennenden Feld, einem leeren Raum, auf einer Wiese im Abendrot, auf einem Steg, in einem gelben Flur und in einer Höhle mit Lava, die Scheinwerfer blinken im Takt"></p>
+
+<p align="center"><b>Vom lokalen Modell allein geschrieben, in 75 Minuten auf demselben Laptop mit 8 GB.</b><br>33 davon brauchte das Ausmessen der Vorlage. Das dauert jetzt rund 15 Minuten.<br><sub>Zu sehen sind Ausschnitte ohne die Einblendungen. Die 3D-Modelle der Autos waren gegeben, die Choreografie folgt einem vorhandenen TikTok-Edit. Nur den letzten Schritt, das Zusammensetzen der fertigen Bilder, haben wir gestartet.</sub></p>
+
+| | Was die App tut, damit ein kleines Modell das schafft |
+|---|---|
+| **13 Orte** | Straße, Stadt, Dorf, Wald, Feld, Berge, Wüste, Raum, Flur, Halle, Höhle, Meer und Bühne, mit Tageszeit und Wetter |
+| **Bereitet deine Modelle vor** | Findet bei einem Auto Vorderseite, Räder und Lampen, baut fehlende Räder ein und stellt Belichtung und Kamera selbst ein |
+| **Prüft vor dem Rechnen** | Schiefe Räder, verstellte Sicht, vertauschte Namen, Schriften übereinander. Ein schnelles Probebild jeder Szene bekommt eine Note |
+
+Du brauchst Blender ab Version 4.2. Das Rechnen dauert: 24 Sekunden Film brauchten rund 23 Minuten.
+
+**Auch der 3D-Baukasten prüft ehrlicher.** Er trennt jetzt, was sicher falsch ist, von dem, was man sich nur ansehen sollte, sagt, was die Sicht versperrt, und macht nach zwei erfolglosen Versuchen weiter, statt sich festzubeißen. Dieses Straßencafé hat das Modell in 23 Minuten aus einem Auftrag gebaut:
+
+<p align="center"><img src="images/cafe-street.jpg" width="640" alt="Ein Straßencafé am Abend mit leuchtender Laterne, Tafel, Tischen, einem Fahrrad an der Wand und einer Katze auf einer Steinmauer"></p>
+
+Vieles davon kam von Leuten, die genau hingesehen haben: Danke an [Harness Lens](https://huggingface.co/spaces/harness-hub/harness-lens) und an nootxlm und capitaharlock im [Hugging-Face-Forum](https://discuss.huggingface.co/t/194893).
+
+## Seit 1.6.5: Er baut Video-Edits nach
 
 Gib dem Modell ein Video als Vorlage und sag, was anders sein soll, zum Beispiel ein anderes Auto. Die App misst die Vorlage aus und gibt dem Modell fertige Bausteine. Das Modell setzt sie zusammen, vergleicht sein Ergebnis in Zahlen mit der Vorlage und nimmt das fertige MP4 auf.
 
@@ -81,7 +103,8 @@ Arnolds Harness liest und ändert Dateien, führt Befehle aus, sucht im Web, sur
 | **Ultracode** | Ein Schalter für große, schwere Aufgaben: Er denkt in mehreren Runden nach, geht dann deinen Auftrag Punkt für Punkt am fertigen Ergebnis durch und bessert nach, in bis zu drei Runden. Dauert deutlich länger |
 | **Fachwissen dabei** | Mitgelieferte Anleitungen für 3D-Szenen, Webseiten, Videos, Video-Edits, Blender-Clips und nachgebaute Bilder. Die App wählt die passende selbst |
 | **Baut Bilder nach** | Gib ihm ein Foto oder einen Screenshot, und er baut es in HTML, Three.js oder Blender nach. Er misst Lage, Größe und Farbe jedes Gegenstands, berechnet daraus die Kamera und vergleicht sein Ergebnis in Zahlen mit dem Original. Heraus kommt eine selbst gebaute Szene, kein Foto |
-| **Baut Video-Edits nach** | Misst ein Video aus und baut es mit deinem eigenen Auto, Logo, Text oder Produkt nach, auf Wunsch mit der Musik der Vorlage. Siehe [Neu in 1.6.5](#neu-in-165-er-baut-video-edits-nach) |
+| **Baut Video-Edits nach** | Misst ein Video aus und baut es mit deinem eigenen Auto, Logo, Text oder Produkt nach, auf Wunsch mit der Musik der Vorlage. Siehe [Seit 1.6.5](#seit-165-er-baut-video-edits-nach) |
+| **Realistische Filme** | Baut eine Vorlage mit deinen eigenen 3D-Modellen an realistischen Orten nach, gerechnet mit Blender. Siehe [Neu in 1.6.6](#neu-in-166-filme-mit-echtem-licht) |
 | **Sieht sich Videos an** | Zieh ein Video hinein oder nenn eine Datei: Das Modell bekommt die Bilder mit genauen Zeiten und kann es beschreiben, prüfen oder vergleichen |
 | **Misst Bilder aus** | Zerlegt ein Bild in Flächen, Linien und Texte, schätzt die Tiefe und zeichnet Umrisse nach. Alles auf deinem PC |
 | **Macht Videos** | Werbung, Erklärvideos, Trailer und Hochkant-Clips als fertiges MP4 mit Musik. Er baut die Szenen selbst, nimmt sie Bild für Bild auf, sieht sich das Ergebnis an und bessert nach. Ein Video von 20 bis 30 Sekunden dauerte auf einem Laptop mit RTX 5060 etwa 15 bis 25 Minuten |
@@ -152,7 +175,7 @@ Zwei weitere Fassungen stehen unter „Erweitert“. Vom Entwickler getestet ist
 3. Während des Downloads bietet sie an, deinen eigenen Browser zu verbinden. Das kannst du überspringen: Der eingebaute Browser geht sofort.
 4. Ist das Modell geladen, starte einmal **Einstellungen > Modell > Für diesen PC optimieren**. Die beste Zahl an CPU-Kernen ist auf jedem PC anders.
 
-Updates kommen von allein. Sie sind unterschrieben und werden vor dem Einspielen geprüft.
+Updates kommen von allein. Sie sind unterschrieben und werden vor dem Einspielen geprüft. Die App fragt zuerst dieses Projekt. Die zwei Ersatzadressen in `aktualisierung.json` gehören zu `LoewolfERSTELLER`, dem früheren Namen dieses GitHub-Kontos. Ein Update von dort muss dieselbe Unterschrift bestehen.
 
 ### Wenn etwas nicht geht
 

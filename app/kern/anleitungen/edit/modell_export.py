@@ -28,6 +28,21 @@ q = os.path.abspath(a[0]);
 if not q.lower().endswith('.blend'): bpy.ops.wm.read_factory_settings(use_empty=True)
 l = [o for o in laden(q) if not o.hide_render and (not opt('--nur') or re.search(opt('--nur'), o.name, re.I)) and not (opt('--ohne') and re.search(opt('--ohne'), o.name, re.I))]
 if opt('--dazu'): l += [o for o in laden(os.path.abspath(opt('--dazu'))) if re.search(opt('--dazu-nur', '.'), o.name, re.I)]
+# Sehr schwere Modelle (ein BMW hatte 927.000 Dreiecke, davon 705.000 in den Raedern) ausduennen: --dreiecke 0 schaltet es ab
+MAX = int(opt('--dreiecke', '260000')); dg = bpy.context.evaluated_depsgraph_get()
+if MAX and '--liste' not in a:
+    zahl = {}
+    for o in l:
+        try: e = o.evaluated_get(dg); m = e.to_mesh(); m.calc_loop_triangles(); zahl[o.name] = len(m.loop_triangles); e.to_mesh_clear()
+        except Exception: pass
+    alle = sum(zahl.values())
+    if alle > MAX * 1.25:
+        klein = sum(n for n in zahl.values() if n < 1500); rest = max(.03, (MAX - klein) / max(1, alle - klein))
+        for o in l:
+            if zahl.get(o.name, 0) >= 1500 and o.type == 'MESH':
+                try: d = o.modifiers.new('ausduennen', 'DECIMATE'); d.ratio = max(rest, 1200 / zahl[o.name])
+                except Exception: pass
+        bpy.context.view_layer.update(); print('AUSGEDUENNT: %d Dreiecke auf rund %d' % (alle, MAX))
 dg = bpy.context.evaluated_depsgraph_get(); T = []; ids = {}
 for k, o in enumerate(l):
     e = o.evaluated_get(dg)
@@ -73,26 +88,47 @@ for t in T: t[2] = t[2] - mitte
 K = K - mitte; mass = float(max(abs(t[2]).max() for t in T)) * 1.0001; teile = []; b = bytearray(); start = 0
 for na, g, p, n, i in T:
     r = np.zeros(len(p), np.dtype([('p', '<i2', 3), ('n', 'i1', 3), ('x', 'i1'), ('i', '<u2')])); r['p'] = np.round(p / mass * 32767); r['n'] = np.round(np.clip(n, -1, 1) * 127); r['i'] = i; b += r.tobytes(); teile.append(dict(name=na, gruppe=g, start=start, anzahl=len(p))); start += len(p)
+# Welche Farbe kommt an diesem Eingang an? Rechnet einfache Knoten nach: Bild = Mittelwert, Mischen und Malnehmen wie im Shader. Vorher zaehlte nur ein Bild, und schwarzes Carbon wurde weiss (30.12.2026)
+def rechne(s, tiefe=0):
+    d = [float(x) for x in s.default_value[:3]] if hasattr(s.default_value, '__len__') else [float(s.default_value)] * 3
+    if not s.is_linked or tiefe > 7: return d
+    q = s.links[0].from_node; E = [i for i in q.inputs if i.enabled] if hasattr(q, 'inputs') else []
+    if q.type == 'TEX_IMAGE':
+        if q.image and q.image.size[0]:
+            try: px = np.array(q.image.pixels[:], np.float32).reshape(-1, q.image.channels)[::97]; px = px[px[:, 3] > .3] if q.image.channels > 3 and (px[:, 3] > .3).any() else px; return [float(x) for x in px[:, :3].mean(0)]
+            except Exception: pass
+        return d
+    if q.type in ('VERTEX_COLOR', 'ATTRIBUTE'): return [1., 1., 1.]
+    if q.type == 'RGB': return [float(x) for x in q.outputs[0].default_value[:3]]
+    if q.type in ('MIX', 'MIX_RGB'):
+        f = [i for i in E if i.name in ('Factor', 'Fac')]; fa = rechne(f[0], tiefe + 1)[0] if f else .5; R_ = [i for i in E if i.name in ('A', 'B', 'Color1', 'Color2')]
+        if len(R_) >= 2:
+            A, B_ = rechne(R_[0], tiefe + 1), rechne(R_[1], tiefe + 1); m = {'MULTIPLY': lambda x, y: x * y, 'ADD': lambda x, y: x + y, 'SCREEN': lambda x, y: 1 - (1 - x) * (1 - y), 'DARKEN': min, 'LIGHTEN': max, 'SUBTRACT': lambda x, y: x - y}.get(getattr(q, 'blend_type', 'MIX'), lambda x, y: y)
+            return [x + (m(x, y) - x) * min(1, max(0, fa)) for x, y in zip(A, B_)]
+    n = next((i for i in E if i.type == 'RGBA'), None); return rechne(n, tiefe + 1) if n else d
 # Farbe je Material fuer flachfilm.js (Comic-Look): Grundfarbe des Shaders, bei einer Textur ihr Mittelwert
 def farbe(n):
-    m = bpy.data.materials.get(n); c = [.6, .6, .62]; leuchtet = False
+    m = bpy.data.materials.get(n); c = [.6, .6, .62]; leuchtet = False; mehr = {}
     if m and m.use_nodes and m.node_tree:
         for k in m.node_tree.nodes:
             if k.type not in ('BSDF_PRINCIPLED', 'EMISSION', 'BSDF_DIFFUSE'): continue
             e = k.inputs.get('Base Color') or k.inputs.get('Color'); leuchtet = leuchtet or k.type == 'EMISSION'
             if not e: continue
             c = [float(x) for x in e.default_value[:3]]
-            if e.is_linked:
-                q, tiefe = e.links[0].from_node, 0
-                while q and q.type != 'TEX_IMAGE' and tiefe < 5: q = next((i.links[0].from_node for i in q.inputs if i.is_linked), None); tiefe += 1
-                if q and q.type == 'TEX_IMAGE' and q.image and q.image.size[0]:
-                    try: px = np.array(q.image.pixels[:], np.float32).reshape(-1, q.image.channels)[::97]; px = px[px[:, 3] > .3] if q.image.channels > 3 and (px[:, 3] > .3).any() else px; c = [float(x) for x in px[:, :3].mean(0)]
-                    except Exception: pass
-            if k.type == 'BSDF_PRINCIPLED': break
+            c = rechne(e)
+            if k.type == 'BSDF_PRINCIPLED':
+                w = lambda *N: next((float(k.inputs[x].default_value) for x in N if x in k.inputs and not k.inputs[x].is_linked), None)
+                mehr = {a_: round(v, 2) for a_, v in (('metall', w('Metallic')), ('rau', w('Roughness'))) if v is not None}
+                if (w('Transmission Weight', 'Transmission') or 0) > .5 or (w('Alpha') if w('Alpha') is not None else 1) < .5: mehr['gruppe'] = 'glas'
+                break
     elif m: c = [float(x) for x in m.diffuse_color[:3]]
-    return dict(name=n, farbe=[round(max(0, min(1, x)), 3) for x in c], **({'emissiv': True} if leuchtet else {}))
+    return dict(name=n, farbe=[round(max(0, min(1, x)), 3) for x in c], **({'emissiv': True} if leuchtet else {}), **mehr)
 materialien = [None] * len(ids)
 for (_, n), i in ids.items(): materialien[i - 1] = farbe(n)
+# Viele Modelle nennen ihre Teile nur "Object_101", dann verraet das Material, was Scheibe und was Lampe ist (30.12.2026: weisse Scheiben am BMW)
+for m in materialien:
+    if m and re.search(r'window|windscreen|windshield|scheibe|(?<!fibre)(?<!fiber)glass(?!.*(light|lamp))', re.sub(r'(?i)gloss', '', m['name']), re.I) and not re.search(r'red|orange|light|lamp', m['name'], re.I): m['gruppe'] = 'glas'
+    elif m and re.search(r'(?<![a-z])(head|tail|fog|brake)?.?(light|lamp)|leuchte|scheinwerfer|red_?glass|orange_?glass', m['name'], re.I): m['gruppe'] = 'licht'
 ziel = os.path.abspath(a[1]); name = 'MODELL_' + re.sub(r'\W', '_', os.path.splitext(os.path.basename(ziel))[0]).upper()
 open(ziel, 'w', encoding='utf8').write('window.%s=%s;' % (name, json.dumps(dict(teile=teile, mass=mass, box=[round(float(x), 3) for x in (*K.min(0), *K.max(0))], materialien=materialien, b64=base64.b64encode(bytes(b)).decode()))))
 z = {}
