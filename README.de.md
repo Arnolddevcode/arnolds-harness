@@ -12,7 +12,7 @@
 
 <h3 align="center">Dein eigener KI-Agent. Auf deiner eigenen Grafikkarte.<br>Kein Abo, kein Konto, kein Nachrichtenlimit.</h3>
 
-<p align="center">Ein quelloffener Agent-Harness für lokale Sprachmodelle. Er läuft ab 8 GB Grafikspeicher. Mehr siehst du auf der <a href="https://arnolddevcode.github.io/arnolds-harness/de/">Webseite</a>.</p>
+<p align="center">Ein quelloffener Agent-Harness für Qwen4 und andere lokale Sprachmodelle. Er läuft ab 8 GB Grafikspeicher. Mehr siehst du auf der <a href="https://arnolddevcode.github.io/arnolds-harness/de/">Webseite</a>, und hier steht, <a href="https://arnolddevcode.github.io/arnolds-harness/de/qwen4-8gb-vram/">wie Qwen4 35B mit 8 GB läuft</a>.</p>
 
 <p align="center"><img src="images/scenes.gif" alt="Vier animierte 3D-Szenen: Leuchtturm bei Sonnenuntergang, Café im Regen, Straße mit Häusern und Bergbahnhof im Schnee"></p>
 

@@ -12,7 +12,7 @@
 
 <h3 align="center">Your own AI agent. On your own graphics card.<br>No subscription, no account, no message limit.</h3>
 
-<p align="center">An open-source agent harness for local LLMs. It works with 8 GB of VRAM. See it in action on the <a href="https://arnolddevcode.github.io/arnolds-harness/">website</a>.</p>
+<p align="center">An open-source agent harness for Qwen4 and other local LLMs. It works with 8 GB of VRAM. See it in action on the <a href="https://arnolddevcode.github.io/arnolds-harness/">website</a> or read <a href="https://arnolddevcode.github.io/arnolds-harness/qwen4-8gb-vram/">how Qwen4 35B runs on 8 GB</a>.</p>
 
 <p align="center"><img src="images/scenes.gif" alt="Four animated 3D scenes: a lighthouse at sunset, a café in the rain, a street with houses and a mountain station in the snow"></p>
 
